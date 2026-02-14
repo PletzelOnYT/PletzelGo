@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Veilix Browser</title>
+
+  <link rel="icon" type="image/png" href="images/favicon.png">
+
+  <style>
+    :root {
+      --bg-primary: #0f0f0f;
+      --bg-secondary: #1a1a1a;
+      --text-primary: #e8e8e8;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #080808;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+    }
+
+    .browser {
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .browser-header {
+      background: var(--bg-secondary);
+      height: 44px;
+    }
+
+    .toolbar {
+      background: var(--bg-primary);
+      height: 48px;
+    }
+  </style>
+
+  <link rel="stylesheet" href="css/styles.css">
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag("js", new Date());
+    gtag("config", "G-YCZFXTQFN3");
+    window.addEventListener('load', function () {
+      var s = document.createElement('script');
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-YCZFXTQFN3';
+      s.async = true;
+      document.head.appendChild(s);
+    });
+  </script>
+
+  <script src="baremux/index.js" defer></script>
+  <script src="epoxy/index.js" defer></script>
+
+  <script src="js/utils/url-utils.js" defer></script>
+  <script src="js/utils/favicon.js" defer></script>
+  <script src="js/utils/proxy-frames.js" defer></script>
+  <script src="js/utils/display-overlay.js" defer></script>
+
+  <script src="js/tabs/tab-history.js" defer></script>
+  <script src="js/tabs/tab-storage.js" defer></script>
+  <script src="js/tabs/tab-dragging.js" defer></script>
+  <script src="js/tabs/tab-management.js" defer></script>
+
+  <script src="js/navigation/navigation.js" defer></script>
+  <script src="js/search.js" defer></script>
+  <script src="js/proxy-config.js" defer></script>
+  <script src="js/options.js" defer></script>
+  <script src="js/main.js" defer></script>
+
+  <script src="js/register-sw.js" defer></script>
+</head>
+
+<body>
+  <div class="browser">
+    <div class="browser-header">
+      <div class="tabs">
+        <div class="tab active" data-tab-id="newtab">
+          <div class="tab-favicon-placeholder">
+            <img src="images/logo.png" alt="Veilix Logo" class="tab-logo">
+          </div>
+          <span class="tab-title">New Tab</span>
+          <span class="tab-close"><i class="fas fa-times"></i></span>
+        </div>
+
+        <div class="new-tab-btn">
+          <i class="fas fa-plus"></i>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="navigation-controls">
+        <button class="nav-btn back-btn" aria-label="Go back">
+          <i class="fas fa-arrow-left"></i>
+        </button>
+        <button class="nav-btn forward-btn" aria-label="Go forward">
+          <i class="fas fa-arrow-right"></i>
+        </button>
+        <button class="nav-btn reload-btn" aria-label="Reload page">
+          <i class="fas fa-redo"></i>
+        </button>
+      </div>
+
+      <div class="address-bar-container">
+        <span class="address-bar-lock"><i class="fas fa-lock"></i></span>
+        <input type="text" class="address-bar-input" placeholder="Search or enter a URL">
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="action-btn menu-btn" aria-label="More options">
+          <i class="fas fa-ellipsis-v"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="browser-content">
+      <div class="new-tab-page">
+        <div class="new-tab-container">
+          <div class="hero-section">
+            <div class="logo-container">
+              <img src="images/logo.png" alt="Veilix Logo" class="main-logo">
+            </div>
+
+            <div class="search-container">
+              <div class="search-bar">
+                <div class="search-icon">
+                  <i class="fas fa-search"></i>
+                </div>
+                <input type="text" class="main-search-input" placeholder="Search or enter a site URL">
+              </div>
+            </div>
+          </div>
+
+          <div class="footer">
+            <p>
+              Developed by
+              <a href="https://github.com/PletzelOnYT" class="network" target="_blank">Pletzel</a>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div id="proxy-frames-container"></div>
+    </div>
+  </div>
+
+  <div class="options-dropdown" id="options-dropdown">
+    <div class="menu-item" id="tab-cloak-btn">
+      Tab Cloak
+    </div>
+
+    <div class="menu-divider"></div>
+
+    <div class="menu-label">Search</div>
+    <div class="menu-item search-option" data-engine="google">
+      <input type="radio" id="dropdown-google" name="dropdown-search-engine" value="google">
+      <label for="dropdown-google">Google</label>
+    </div>
+    <div class="menu-item search-option" data-engine="bing">
+      <input type="radio" id="dropdown-bing" name="dropdown-search-engine" value="bing">
+      <label for="dropdown-bing">Bing</label>
+    </div>
+    <div class="menu-item search-option" data-engine="duckduckgo">
+      <input type="radio" id="dropdown-duckduckgo" name="dropdown-search-engine" value="duckduckgo">
+      <label for="dropdown-duckduckgo">DuckDuckGo</label>
+    </div>
+    <div class="menu-item search-option" data-engine="yahoo">
+      <input type="radio" id="dropdown-yahoo" name="dropdown-search-engine" value="yahoo">
+      <label for="dropdown-yahoo">Yahoo</label>
+    </div>
+  </div>
+
+</body>
+
+</html>
