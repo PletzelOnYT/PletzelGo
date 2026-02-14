@@ -13,8 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let isDropdownOpen = false;
 
-  if (!localStorage.getItem('veilix_search_engine')) {
-    localStorage.setItem('veilix_search_engine', 'duckduckgo');
+  if (!localStorage.getItem('pletzelgo_search_engine')) {
+    localStorage.setItem('pletzelgo_search_engine', 'duckduckgo');
   }
 
   function toggleDropdown(event) {
@@ -44,12 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function handleSearchEngineChange(event) {
     const selectedEngine = event.target.value;
-    localStorage.setItem('veilix_search_engine', selectedEngine);
+    localStorage.setItem('pletzelgo_search_engine', selectedEngine);
     updateGlobalSettings();
   }
 
   function loadSettings() {
-    const savedSearchEngine = localStorage.getItem('veilix_search_engine') || 'duckduckgo';
+    const savedSearchEngine = localStorage.getItem('pletzelgo_search_engine') || 'duckduckgo';
 
     searchEngineRadios.forEach(radio => {
       radio.checked = false;
@@ -63,11 +63,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateGlobalSettings() {
-    window.veilixSettings = window.veilixSettings || {};
-    window.veilixSettings.searchEngine = localStorage.getItem('veilix_search_engine') || 'duckduckgo';
-    window.veilixSettings.searchEngines = searchEngines;
+    window.pletzelgoSettings = window.pletzelgoSettings || {};
+    window.pletzelgoSettings.searchEngine = localStorage.getItem('pletzelgo_search_engine') || 'duckduckgo';
+    window.pletzelgoSettings.searchEngines = searchEngines;
 
-    window.dispatchEvent(new CustomEvent('veilix:settings-updated'));
+    window.dispatchEvent(new CustomEvent('pletzelgo:settings-updated'));
   }
 
   function activateTabCloak() {

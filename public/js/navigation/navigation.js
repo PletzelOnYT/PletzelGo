@@ -194,7 +194,7 @@ function navigateTo(url, tabId) {
 function handleSearch(searchTerm, tabId) {
   if (!searchTerm || !tabId) return;
 
-  const settings = window.veilixSettings || {};
+  const settings = window.pletzelgoSettings || {};
   const currentEngine = settings.searchEngine || 'google';
   const searchEngines = settings.searchEngines || {
     google: 'https://www.google.com/search?q=%s',

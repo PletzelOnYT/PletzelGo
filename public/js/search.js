@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function processSearch(searchTerm) {
     if (!searchTerm) return;
 
-    const settings = window.veilixSettings || {};
+    const settings = window.pletzelgoSettings || {};
     const currentEngine = settings.searchEngine || 'google';
     const searchEngines = settings.searchEngines || {
       google: 'https://www.google.com/search?q=%s',
@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
       searchUrl = engineUrl.replace('%s', encodeURIComponent(searchTerm));
     }
 
-    window.dispatchEvent(new CustomEvent('veilix:search', {
+    window.dispatchEvent(new CustomEvent('pletzelgo:search', {
       detail: { searchTerm: searchTerm, searchUrl: searchUrl }
     }));
   }
@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mainSearchInput.classList.remove('focused');
   });
 
-  window.addEventListener('veilix:settings-updated', () => {
+  window.addEventListener('pletzelgo:settings-updated', () => {
     // settings updated
   });
 });

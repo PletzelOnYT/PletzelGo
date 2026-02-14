@@ -5,7 +5,7 @@ function createTabElement(tabId, tabData) {
 
   const faviconHtml = tabData.favicon
     ? `<img src="${tabData.favicon}" alt="Favicon" class="tab-favicon">`
-    : `<div class="tab-favicon-placeholder"><img src="images/logo.png" alt="Veilix Logo" class="tab-logo"></div>`;
+    : `<div class="tab-favicon-placeholder"><img src="images/logo.png" alt="PletzelGo Logo" class="tab-logo"></div>`;
 
   newTabElement.innerHTML = `
     ${faviconHtml}

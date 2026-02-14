@@ -224,7 +224,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function initBaremux() {
     try {
       baremuxConnection = new BareMux.BareMuxConnection('/baremux/worker.js');
-      let wispUrl = localStorage.getItem('veilix_wisp') || (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/wisp/';
+      let wispUrl = localStorage.getItem('pletzelgo_wisp') || (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/wisp/';
 
       if (await baremuxConnection.getTransport() !== '/epoxy/index.mjs') {
         await baremuxConnection.setTransport('/epoxy/index.mjs', [{ wisp: wispUrl }]);
@@ -257,7 +257,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   window.initNavigationControls();
 
-  window.addEventListener('veilix:search', (e) => {
+  window.addEventListener('pletzelgo:search', (e) => {
     const { searchUrl } = e.detail;
     const activeTabId = window.activeTabId || 'newtab';
     if (window.handleSearch && searchUrl) {
@@ -267,7 +267,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.addEventListener('veilix:settings-updated', initBaremux);
+  document.addEventListener('pletzelgo:settings-updated', initBaremux);
 
   restoreTabsAfterInit();
   window.updateTabDividers();

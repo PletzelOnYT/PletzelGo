@@ -30,9 +30,9 @@ function saveTabsToStorage(immediate = false) {
       }
       
       const saveData = JSON.stringify(tabsData);
-      localStorage.setItem('veilix_tabs', saveData);
-      localStorage.setItem('veilix_activeTabId', activeTabId);
-      localStorage.setItem('veilix_tabCounter', String(tabCounter));
+      localStorage.setItem('pletzelgo_tabs', saveData);
+      localStorage.setItem('pletzelgo_activeTabId', activeTabId);
+      localStorage.setItem('pletzelgo_tabCounter', String(tabCounter));
       
     } catch (e) {
       console.error('save tabs error:', e);
@@ -59,9 +59,9 @@ function restoreTabsFromStorage(createTabElement, initializeTab, createProxyFram
   const tabsContainer = document.querySelector(".tabs");
 
   try {
-    const savedTabs = localStorage.getItem('veilix_tabs');
-    const savedActiveTabId = localStorage.getItem('veilix_activeTabId');
-    const savedTabCounter = localStorage.getItem('veilix_tabCounter');
+    const savedTabs = localStorage.getItem('pletzelgo_tabs');
+    const savedActiveTabId = localStorage.getItem('pletzelgo_activeTabId');
+    const savedTabCounter = localStorage.getItem('pletzelgo_tabCounter');
 
     if (savedTabCounter) {
       window.tabCounter = parseInt(savedTabCounter, 10) || 1;

@@ -1,6 +1,6 @@
 importScripts("/scram/scramjet.all.js");
 
-const CACHE_VERSION = "veilix-v3"; // bump so old cache (with reviews.css) is dropped
+const CACHE_VERSION = "pletzelgo-v3"; // bump so old cache (with reviews.css) is dropped
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -75,7 +75,7 @@ self.addEventListener("activate", (event) => {
           cacheNames
             .filter((name) => {
               return (
-                name.startsWith("veilix-") &&
+                name.startsWith("pletzelgo-") &&
                 name !== STATIC_CACHE &&
                 name !== RUNTIME_CACHE
               );
