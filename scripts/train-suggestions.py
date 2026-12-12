@@ -1,79 +1,106 @@
-"""Train Glint's small character predictor on the attributed query corpus.
-
-Run explicitly when the corpus changes; ordinary builds do not retrain.
-"""
+"""Train the Glinter local query predictor from the bundled attributed corpus."""
+import base64
 import json
+import os
 from pathlib import Path
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '2')
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-queries = json.loads((ROOT / 'public/models/queries.json').read_text())
+root = Path(__file__).resolve().parents[1]
+rows = json.loads((root / 'public/models/queries.json').read_text())
+rows += json.loads((root / 'public/models/topics.json').read_text())
 alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?'
 ids = {c: i for i, c in enumerate(alphabet)}
-contexts, targets = [], []
-for query in queries:
-    text = '   ' + query.lower()
-    for offset in range(3, len(text)):
-        character = text[offset]
-        if character not in ids:
-            continue
-        context = text[offset - 3:offset]
-        if all(c in ids for c in context):
-            contexts.append([ids[c] for c in context])
-            targets.append(ids[character])
-context = np.asarray(contexts, dtype=np.int32)
-target = np.asarray(targets, dtype=np.int32)
 rng = np.random.default_rng(2303)
-# 3 character embeddings + hidden layer + output softmax: 18,704 parameters.
-embedding = rng.normal(0, .05, (len(alphabet), 24)).astype('float32')
-w1 = rng.normal(0, .03, (72, 128)).astype('float32')
-b1 = np.zeros(128, dtype='float32')
-w2 = rng.normal(0, .03, (128, len(alphabet))).astype('float32')
-b2 = np.zeros(len(alphabet), dtype='float32')
-for epoch in range(6):
-    order = rng.permutation(len(target))
+rng.shuffle(rows)
+
+def sample(source, count):
+    contexts = np.zeros((count, 4), dtype=np.int32)
+    targets = np.zeros(count, dtype=np.int32)
+    filled = 0
+    while filled < count:
+        q = source[int(rng.integers(len(source)))]
+        text = '    ' + q.lower()
+        pos = int(rng.integers(4, len(text)))
+        chars = text[pos - 4:pos + 1]
+        if all(c in ids for c in chars):
+            contexts[filled] = [ids[c] for c in chars[:4]]
+            targets[filled] = ids[chars[4]]
+            filled += 1
+    return contexts, targets
+
+split = int(len(rows) * .95)
+train_x, train_y = sample(rows[:split], 180000)
+valid_x, valid_y = sample(rows[split:], 12000)
+vocab = len(alphabet)
+embedding = rng.normal(0, .06, (vocab, 128)).astype('float32')
+w1 = rng.normal(0, .028, (512, 768)).astype('float32')
+b1 = np.zeros(768, dtype='float32')
+wmid = rng.normal(0, .028, (768, 768)).astype('float32')
+bmid = np.zeros(768, dtype='float32')
+w2 = rng.normal(0, .028, (768, vocab)).astype('float32')
+b2 = np.zeros(vocab, dtype='float32')
+
+def forward(context):
+    x = embedding[context].reshape(len(context), 512)
+    h1 = np.tanh(x @ w1 + b1)
+    h2 = np.tanh(h1 @ wmid + bmid)
+    logits = h2 @ w2 + b2
+    logits -= logits.max(axis=1, keepdims=True)
+    prob = np.exp(logits)
+    prob /= prob.sum(axis=1, keepdims=True)
+    return x, h1, h2, prob
+
+for epoch in range(4):
+    order = rng.permutation(len(train_y))
     losses = []
-    for start in range(0, len(order), 512):
-        batch = order[start:start + 512]
-        x = embedding[context[batch]].reshape(len(batch), 72)
-        h = np.tanh(x @ w1 + b1)
-        logits = h @ w2 + b2
-        logits -= logits.max(axis=1, keepdims=True)
-        prob = np.exp(logits)
-        prob /= prob.sum(axis=1, keepdims=True)
-        losses.append(-np.log(prob[np.arange(len(batch)), target[batch]] + 1e-9).mean())
-        prob[np.arange(len(batch)), target[batch]] -= 1
+    for start in range(0, len(order), 256):
+        batch = order[start:start + 256]
+        x, h1, h2, prob = forward(train_x[batch])
+        losses.append(-np.log(prob[np.arange(len(batch)), train_y[batch]] + 1e-9).mean())
+        prob[np.arange(len(batch)), train_y[batch]] -= 1
         prob /= len(batch)
-        gw2 = h.T @ prob
+        gw2 = h2.T @ prob
         gb2 = prob.sum(axis=0)
-        dh = (prob @ w2.T) * (1 - h * h)
-        gw1 = x.T @ dh
-        gb1 = dh.sum(axis=0)
-        de = (dh @ w1.T).reshape(len(batch), 3, 24)
-        rate = .35 / (1 + epoch * .35)
+        dh2 = (prob @ w2.T) * (1 - h2 * h2)
+        gwmid = h1.T @ dh2
+        gbmid = dh2.sum(axis=0)
+        dh1 = (dh2 @ wmid.T) * (1 - h1 * h1)
+        gw1 = x.T @ dh1
+        gb1 = dh1.sum(axis=0)
+        de = (dh1 @ w1.T).reshape(len(batch), 4, 128)
+        rate = .12 / (1 + epoch * .35)
         w2 -= rate * gw2
         b2 -= rate * gb2
+        wmid -= rate * gwmid
+        bmid -= rate * gbmid
         w1 -= rate * gw1
         b1 -= rate * gb1
-        np.add.at(embedding, context[batch], -rate * de)
-    print(f'epoch {epoch + 1}: loss {np.mean(losses):.3f}', flush=True)
-import base64
+        np.add.at(embedding, train_x[batch], -rate * de)
+    _, _, _, valid_prob = forward(valid_x)
+    valid_loss = -np.log(valid_prob[np.arange(len(valid_y)), valid_y] + 1e-9).mean()
+    accuracy = (valid_prob.argmax(axis=1) == valid_y).mean()
+    print(f'epoch {epoch + 1}: train loss {np.mean(losses):.3f}, validation loss {valid_loss:.3f}, accuracy {accuracy:.3f}', flush=True)
 
 def quantize(tensor):
     scale = float(np.max(np.abs(tensor)) / 127) or 1.0
     packed = np.clip(np.rint(tensor / scale), -127, 127).astype('int8')
     return {'scale': scale, 'data': base64.b64encode(packed.tobytes()).decode('ascii')}
 
+tensors = dict(embedding=embedding, w1=w1, b1=b1, wmid=wmid, bmid=bmid, w2=w2, b2=b2)
 model = {
-    'name': 'Glint Query Character Predictor',
-    'architecture': '3-character embedding, 128-unit tanh hidden layer, softmax next-character prediction',
-    'parameters': int(embedding.size + w1.size + b1.size + w2.size + b2.size),
+    'name': 'Glinter',
+    'architecture': '4-character embedding, two 768-unit tanh hidden layers, softmax next-character prediction',
+    'parameters': int(sum(t.size for t in tensors.values())),
     'quantization': 'symmetric int8 per tensor',
     'alphabet': alphabet,
-    'embedding': quantize(embedding),
-    'w1': quantize(w1),
-    'b1': quantize(b1),
-    'w2': quantize(w2),
-    'b2': quantize(b2)
+    'contextLength': 4,
+    'embeddingSize': 128,
+    'hiddenSize': 768,
+    'validationLoss': round(float(valid_loss), 4),
+    'validationAccuracy': round(float(accuracy), 4),
+    **{key: quantize(value) for key, value in tensors.items()},
 }
-(ROOT / 'public/models/query-predictor.json').write_text(json.dumps(model,separators=(',',':')))
+(root / 'public/models/glinter-model.json').write_text(json.dumps(model, separators=(',', ':')) + '\n')
+print(f'parameters: {model["parameters"]:,}', flush=True)

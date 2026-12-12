@@ -4,6 +4,21 @@
     {
       "releaseDate": "2026-12-12",
       "added": [
+        "Introduced Glinter, a locally trained 1,019,559-parameter quantized neural search completion model.",
+        "Expanded local suggestion coverage with attributed real search questions and popular Wikipedia topics."
+      ],
+      "improvements": [
+        "Indexed query prefixes for fast worker lookup and loaded model data only when suggestions are needed.",
+        "Documented the model, data sources, licenses, measurements, and coverage limits."
+      ],
+      "bugFixes": [],
+      "version": "2.2.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-12",
+      "added": [
         "Local search suggestions for the address bar and New Tab search, combining saved searches, visited pages and domains, internal pages, and a small neural query predictor.",
         "Separate Search settings controls for local AI predictions, previous searches, and browsing history suggestions."
       ],

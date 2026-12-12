@@ -1040,7 +1040,7 @@ function renderSearchSettingsPage() {
     <section class="settings-card settings-suggestion-card" aria-label="Search suggestions">
       <h2>Search suggestions</h2>
       ${[
-        ['ai', 'AI-powered search suggestions', 'Get intelligent search suggestions as you type using a lightweight local AI model.'],
+        ['ai', 'Glinter AI search suggestions', 'Get intelligent search suggestions as you type using the local Glinter model.'],
         ['searches', 'Previous search suggestions', 'Suggest searches you entered before.'],
         ['history', 'Browsing history suggestions', 'Suggest pages and domains you visited in Glint.']
       ].map(([key, label, description]) => `

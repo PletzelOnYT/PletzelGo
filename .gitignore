@@ -27,6 +27,7 @@ out/
 # Cache
 .cache/
 .npm
+__pycache__/
 
 # IDE and editor files
 .idea/

@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v16';
+const CACHE_VERSION = 'glint-v17';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -23,8 +23,6 @@ const STATIC_ASSETS = [
   '/js/search.js',
   '/js/search-suggestions.js',
   '/js/search-suggestions-worker.js',
-  '/models/query-predictor.json',
-  '/models/queries.json',
   '/js/options.js',
   '/js/utils/url-utils.js',
   '/js/utils/favicon.js',
@@ -88,6 +86,7 @@ self.addEventListener('message', (event) => {
 
 function isStaticAsset(url) {
   return /\.(css|js|mjs|png|jpg|jpeg|gif|ico|woff2?|ttf|svg)$/i.test(url.pathname) ||
+    /^\/models\/(glinter-model|queries|topics)\.json$/.test(url.pathname) ||
     STATIC_ASSETS.includes(url.pathname);
 }
 

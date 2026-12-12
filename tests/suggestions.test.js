@@ -34,22 +34,32 @@ test('history deletion and invalid stored data are safe', () => {
 });
 test('quantized worker predicts locally and keeps a statistical corpus fallback', async () => {
   const workerSource=readFileSync(new URL('../public/js/search-suggestions-worker.js', import.meta.url),'utf8');
-  const model=JSON.parse(readFileSync(new URL('../public/models/query-predictor.json', import.meta.url)));
+  const model=JSON.parse(readFileSync(new URL('../public/models/glinter-model.json', import.meta.url)));
   const queries=JSON.parse(readFileSync(new URL('../public/models/queries.json', import.meta.url)));
+  const topics=JSON.parse(readFileSync(new URL('../public/models/topics.json', import.meta.url)));
+  assert.equal(model.name,'Glinter');
   assert.equal(model.quantization,'symmetric int8 per tensor');
-  assert.ok(queries.length>9000);
-  async function predict(withModel) {
+  assert.ok(model.parameters>=1000000);
+  assert.ok(queries.length>90000);
+  assert.ok(topics.length>10000);
+  async function predict(withModel,input='climate') {
     const messages=[];
-    const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('predictor')
-      ? {ok:withModel,json:async()=>model} : {ok:true,json:async()=>queries},
+    const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-model')
+      ? {ok:withModel,json:async()=>model} : {ok:true,json:async()=>url.includes('topics')?topics:queries},
       atob,Float32Array,Math,performance,Promise,Error});
     vm.runInContext(workerSource,sandbox);
-    await sandbox.self.onmessage({data:{id:1,input:'climate'}});
-    return messages[0];
+    await sandbox.self.onmessage({data:{id:1,input}});
+    await sandbox.self.onmessage({data:{id:2,input:input+'x'}});
+    return {initial:messages[0],warm:messages[1]};
   }
-  const neural=await predict(true), fallback=await predict(false);
+  const neural=(await predict(true)).initial, fallback=(await predict(false)).initial;
   assert.ok(neural.suggestions.every(q=>q.startsWith('climate')));
   assert.ok(fallback.suggestions.every(q=>q.startsWith('climate')));
   assert.ok(fallback.suggestions.length>0);
-  assert.ok(neural.elapsed<100);
+  const warm=(await predict(true,'how to')).warm;
+  assert.ok(warm.elapsed<100, `warm inference took ${warm.elapsed} ms`);
+  const general=(await predict(true,'javas')).initial;
+  assert.ok(general.suggestions.some(q=>q.startsWith('javascript')));
+  const question=(await predict(true,'how to')).initial;
+  assert.ok(question.suggestions.length>0);
 });
