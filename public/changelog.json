@@ -4,6 +4,20 @@
     {
       "releaseDate": "2026-12-12",
       "added": [
+        "Added a compressed local character-sequence predictor to Glinter, trained from 352,763 eligible queries and loaded inside the suggestion Web Worker."
+      ],
+      "improvements": [
+        "Improved independent next-character test accuracy from 36.24% to 64.54% and reduced test loss from 2.170 to 1.168 while keeping warm inference below 10 ms at the measured 95th percentile.",
+        "Improved the rank of expected completions on a separate 24-prefix test while retaining the neural model as a fallback if the statistical model cannot load."
+      ],
+      "bugFixes": [],
+      "version": "2.4.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-12",
+      "added": [
         "Expanded Glinter training with 100,000 attributed clean simulated queries and added 156,560 concise Simple English Wikipedia titles for broader local completion coverage.",
         "Added one-edit spelling correction for missing prefixes, including adjacent letter transpositions."
       ],

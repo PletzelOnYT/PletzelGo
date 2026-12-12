@@ -1,5 +1,65 @@
-let model, queries, topicSet, topicPopularity, firstWords, loading;
+let model, ngrams, queries, topicSet, topicPopularity, firstWords, loading;
 const cache = new Map();
+const alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?';
+function decodeNgrams(buffer) {
+  const view = new DataView(buffer), bytes = new Uint8Array(buffer);
+  if (String.fromCharCode(...bytes.subarray(0, 5)) !== 'GLNG1') throw Error('invalid Glinter model');
+  let offset = 41;
+  const readVarint = () => {
+    let value = 0, multiplier = 1, byte;
+    do { byte = bytes[offset++]; value += (byte & 127) * multiplier; multiplier *= 128; } while (byte & 128);
+    return value;
+  };
+  const levels = [];
+  for (let order = 0; order <= 8; order++) {
+    const length = view.getUint32(5 + order * 4, true);
+    const keys = new Float64Array(length), counts = new Uint32Array(length);
+    let key = 0;
+    for (let i = 0; i < length; i++) {
+      key += readVarint();
+      keys[i] = key;
+      counts[i] = readVarint();
+    }
+    levels.push({ keys, counts });
+  }
+  if (offset !== bytes.length) throw Error('invalid Glinter model length');
+  const total = levels[0].counts.reduce((sum, count) => sum + count, 0);
+  const base = Float32Array.from({ length: alphabet.length }, (_, i) =>
+    (lookupCount(levels[0], i + 1 + 40) + .5) / (total + .5 * alphabet.length));
+  return { levels, base };
+}
+function lookupCount(level, key) {
+  const keys = level.keys;
+  let low = 0, high = keys.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (keys[middle] < key) low = middle + 1;
+    else high = middle;
+  }
+  return low < keys.length && keys[low] === key ? level.counts[low] : 0;
+}
+function ngramProbabilities(prefix) {
+  const context = (' '.repeat(8) + prefix.toLowerCase()).slice(-8);
+  let probabilities = ngrams.base;
+  for (let order = 1; order <= 8; order++) {
+    const stem = context.slice(-order);
+    let key = 1;
+    for (const char of stem) key = key * 40 + Math.max(0, alphabet.indexOf(char)) + 1;
+    const counts = new Float32Array(alphabet.length);
+    let total = 0, types = 0;
+    for (let i = 0; i < counts.length; i++) {
+      const count = lookupCount(ngrams.levels[order], key * 40 + i + 1);
+      counts[i] = count;
+      total += count;
+      if (count) types++;
+    }
+    if (total) {
+      const smoothing = 12 * types;
+      probabilities = counts.map((count, i) => (count + smoothing * probabilities[i]) / (total + smoothing));
+    }
+  }
+  return probabilities;
+}
 function mergeSorted(lists) {
   const offsets = lists.map(() => 0), result = [];
   for (;;) {
@@ -23,8 +83,13 @@ async function load() {
     fetch('/models/queries.json').then(r => { if (!r.ok) throw Error('corpus unavailable'); return r.json(); }),
     fetch('/models/topics.json').then(r => { if (!r.ok) throw Error('topics unavailable'); return r.json(); }),
     fetch('/models/simple-topics.json').then(r => { if (!r.ok) throw Error('simple topics unavailable'); return r.json(); }),
-    fetch('/models/topic-popularity.json').then(r => { if (!r.ok) throw Error('popularity unavailable'); return r.json(); })
-  ]).then(([modelResult, corpusResult, topicsResult, simpleResult, popularityResult]) => {
+    fetch('/models/topic-popularity.json').then(r => { if (!r.ok) throw Error('popularity unavailable'); return r.json(); }),
+    fetch('/models/glinter-ngrams.bin.gz').then(async r => {
+      if (!r.ok || !r.body || typeof DecompressionStream === 'undefined') throw Error('local Glinter model unavailable');
+      const data = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      return decodeNgrams(data);
+    })
+  ]).then(([modelResult, corpusResult, topicsResult, simpleResult, popularityResult, ngramResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
     const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
     const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
@@ -35,6 +100,7 @@ async function load() {
     if (weights) model = { ...weights, embedding: decode(weights.embedding), w1: decode(weights.w1),
       b1: decode(weights.b1), wmid: decode(weights.wmid), bmid: decode(weights.bmid),
       w2: decode(weights.w2), b2: decode(weights.b2) };
+    ngrams = ngramResult.status === 'fulfilled' ? ngramResult.value : null;
     queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
     topicSet = new Set(topics.concat(simpleTopics));
     topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
@@ -116,7 +182,7 @@ function rankCandidates(key, probabilities) {
   const question = /^(how|what|when|where|who|why|which)\s/.test(key);
   for (const candidate of candidates) {
     const query = candidate.text, next = query[key.length] || ' ';
-    const probability = probabilities ? probabilities[Math.max(0, model.alphabet.indexOf(next))] || 0 : 0;
+    const probability = probabilities ? probabilities[Math.max(0, alphabet.indexOf(next))] || 0 : 0;
     const popularity = Math.log1p(topicPopularity[query] || 0) * .015;
     const topicBoost = topicSet.has(query) ? (question ? -.12 : .04) : 0;
     candidate.score = probability + Math.log1p(continuations.get(candidate.word)) * .025 +
@@ -145,7 +211,7 @@ self.onmessage = async ({ data }) => {
     await load();
     const key = input.trim().toLowerCase();
     if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
-    const probabilities = model ? nextCharacter(key) : null;
+    const probabilities = ngrams ? ngramProbabilities(key) : model ? nextCharacter(key) : null;
     let suggestions = rankCandidates(key, probabilities);
     if (!suggestions.length && queries[lowerBound(queries, key)] !== key) {
       const corrected = typoSuggestions(key);

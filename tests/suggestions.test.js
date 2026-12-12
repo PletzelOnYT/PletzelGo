@@ -82,3 +82,23 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   const question=await predict('how to ma');
   assert.ok(question.suggestions.length>0);
 });
+
+test('Glinter loads the compressed local character model and keeps warm predictions responsive', async () => {
+  const workerSource=readFileSync(new URL('../public/js/search-suggestions-worker.js', import.meta.url),'utf8');
+  const compressed=readFileSync(new URL('../public/models/glinter-ngrams.bin.gz', import.meta.url));
+  const files=Object.fromEntries(['glinter-model','queries','topics','simple-topics','topic-popularity']
+    .map(name=>[name,JSON.parse(readFileSync(new URL(`../public/models/${name}.json`,import.meta.url)))]));
+  const messages=[];
+  const sandbox=vm.createContext({self:{postMessage:message=>messages.push(message)},
+    fetch:async url=>url.endsWith('.bin.gz')?new Response(compressed):
+      {ok:true,json:async()=>files[url.split('/').pop().replace('.json','')]},
+    atob,Float32Array,Float64Array,Uint32Array,Uint8Array,DataView,Response,DecompressionStream,
+    Math,performance,Promise,Error});
+  vm.runInContext(workerSource,sandbox);
+  await sandbox.self.onmessage({data:{id:1,input:'computer s'}});
+  assert.equal(messages[0].error,undefined);
+  assert.ok(messages[0].suggestions.some(value=>value.startsWith('computer science')));
+  await sandbox.self.onmessage({data:{id:2,input:'climate c'}});
+  assert.equal(messages[1].error,undefined);
+  assert.ok(messages[1].elapsed<100,`warm inference took ${messages[1].elapsed} ms`);
+});
