@@ -414,6 +414,7 @@ body.dragging {
 
 /* Address bar stuff */
 .address-bar-container {
+  min-width: 0;
   flex: 1;
   display: flex;
   align-items: center;

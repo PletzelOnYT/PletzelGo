@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "releaseDate": "2026-12-12",
+      "added": [],
+      "improvements": [],
+      "bugFixes": [
+        "Technical information falls back to generated build metadata when the live API is unavailable, with clearly labeled build-environment details.",
+        "Release notes display as readable sections and bullet lists.",
+        "Improved wrapping and sizing for About pages, license text, and the address bar in narrow windows."
+      ],
+      "version": "2.0.1",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
       "version": "2.0.0",
       "releaseDate": "2026-12-12",
       "releaseChannel": "Development",

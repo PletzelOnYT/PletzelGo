@@ -26,13 +26,13 @@ test('release update preserves history and dependency versions; invalid notes do
       write(path.join(root, name), json(new URL(`../${name}`, import.meta.url)));
     }
     const before = validateVersion(root);
-    write(path.join(root, 'package-lock.json'), { version: '2.0.0', packages: { '': {version:'2.0.0'}, 'node_modules/example': {version:'1.7.2'} } });
+    write(path.join(root, 'package-lock.json'), { version: before.version.version, packages: { '': {version:before.version.version}, 'node_modules/example': {version:'1.7.2'} } });
     assert.throws(() => bumpVersion(root, 'patch', {}));
-    assert.equal(validateVersion(root).version.version, '2.0.0');
+    assert.equal(validateVersion(root).version.version, before.version.version);
     bumpVersion(root, 'patch', { releaseDate: '2026-12-12', added: [], improvements: ['Improved release validation.'], bugFixes: [] });
     const after = validateVersion(root);
-    assert.equal(after.version.version, '2.0.1');
-    assert.equal(after.version.build, '2.0.1-dev.1');
+    assert.equal(after.version.version, nextVersion(before.version.version, 'patch'));
+    assert.equal(after.version.build, `${after.version.version}-dev.1`);
     assert.deepEqual(after.changelog.entries.slice(1), before.changelog.entries);
     assert.deepEqual(after.pkg.dependencies, before.pkg.dependencies);
     assert.equal(json(path.join(root, 'package-lock.json')).packages['node_modules/example'].version, '1.7.2');
@@ -87,6 +87,33 @@ test('What’s new loads the local structured changelog and renders text safely'
     return json(new URL('../public/changelog.json', import.meta.url));
   }});
   await context.loadAboutChangelog({isConnected:true, querySelector: selector => selector === '[data-about-changelog]' ? list : status});
-  assert.match(list.children[0].children[0].textContent, /Glint 2.0.0/);
+  assert.ok(list.children[0].children[0].textContent.includes(`Glint ${validateVersion().version.version}`));
   assert.match(status.textContent, /newest first/);
+});
+
+function metadataContext(fetch) {
+  const context = vm.createContext({ fetch, console: { warn() {} } });
+  vm.runInContext(source.slice(source.indexOf('async function fetchAboutJson('), source.indexOf('function getAboutMetadata(')), context);
+  return context;
+}
+test('technical information falls back to generated metadata when the API returns 404', async () => {
+  const calls = [];
+  const data = {version:'2.0.0', buildIdentifier:'2.0.0-dev.1', buildDate:'2026-12-12T00:00:00Z', transportEngine:{components:[{name:'Epoxy',version:'3.0.2'}]}};
+  const context = metadataContext(async url => {
+    calls.push(url);
+    return url.startsWith('/api/') ? {ok:false,status:404} : {ok:true,json:async()=>data};
+  });
+  const result = await context.fetchRuntimeMetadata();
+  assert.equal(result.metadataSource, 'build');
+  assert.equal(result.transportEngine.components[0].version, '3.0.2');
+  assert.deepEqual(calls, ['/api/about/metadata', '/runtime-metadata.json']);
+});
+test('technical information prefers live metadata and reports unavailable data honestly', async () => {
+  const context = metadataContext(async url => {
+    assert.equal(url, '/api/about/metadata');
+    return {ok:true,json:async()=>({version:'2.0.0',buildIdentifier:'2.0.0-dev.1',buildDate:'2026-12-12'})};
+  });
+  assert.equal((await context.fetchRuntimeMetadata()).metadataSource, 'runtime');
+  const missing = metadataContext(async()=>({ok:false,status:404}));
+  await assert.rejects(missing.fetchRuntimeMetadata(), /Rebuild Glint and restart/);
 });
