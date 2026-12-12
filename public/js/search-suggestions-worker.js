@@ -1,14 +1,33 @@
-let model, queries, loading;
+let model, queries, topicSet, topicPopularity, firstWords, loading;
 const cache = new Map();
+function mergeSorted(lists) {
+  const offsets = lists.map(() => 0), result = [];
+  for (;;) {
+    let smallest = null;
+    for (let i = 0; i < lists.length; i++) {
+      const value = lists[i][offsets[i]];
+      if (value !== undefined && (smallest === null || value < smallest)) smallest = value;
+    }
+    if (smallest === null) break;
+    if (result[result.length - 1] !== smallest) result.push(smallest);
+    for (let i = 0; i < lists.length; i++) {
+      if (lists[i][offsets[i]] === smallest) offsets[i]++;
+    }
+  }
+  return result;
+}
 async function load() {
   if (loading) return loading;
   loading = Promise.allSettled([
     fetch('/models/glinter-model.json').then(r => { if (!r.ok) throw Error('model unavailable'); return r.json(); }),
     fetch('/models/queries.json').then(r => { if (!r.ok) throw Error('corpus unavailable'); return r.json(); }),
-    fetch('/models/topics.json').then(r => { if (!r.ok) throw Error('topics unavailable'); return r.json(); })
-  ]).then(([modelResult, corpusResult, topicsResult]) => {
+    fetch('/models/topics.json').then(r => { if (!r.ok) throw Error('topics unavailable'); return r.json(); }),
+    fetch('/models/simple-topics.json').then(r => { if (!r.ok) throw Error('simple topics unavailable'); return r.json(); }),
+    fetch('/models/topic-popularity.json').then(r => { if (!r.ok) throw Error('popularity unavailable'); return r.json(); })
+  ]).then(([modelResult, corpusResult, topicsResult, simpleResult, popularityResult]) => {
     if (corpusResult.status !== 'fulfilled') throw Error('corpus unavailable');
-    const examples = corpusResult.value.concat(topicsResult.status === 'fulfilled' ? topicsResult.value : []);
+    const topics = topicsResult.status === 'fulfilled' ? topicsResult.value : [];
+    const simpleTopics = simpleResult.status === 'fulfilled' ? simpleResult.value : [];
     const weights = modelResult.status === 'fulfilled' ? modelResult.value : null; const decode = tensor => {
       const bytes = atob(tensor.data);
       return Float32Array.from(bytes, character => ((character.charCodeAt(0) << 24) >> 24) * tensor.scale);
@@ -16,7 +35,15 @@ async function load() {
     if (weights) model = { ...weights, embedding: decode(weights.embedding), w1: decode(weights.w1),
       b1: decode(weights.b1), wmid: decode(weights.wmid), bmid: decode(weights.bmid),
       w2: decode(weights.w2), b2: decode(weights.b2) };
-    queries = Array.from(new Set(examples)).sort(); });
+    queries = mergeSorted([corpusResult.value, topics, simpleTopics]);
+    topicSet = new Set(topics.concat(simpleTopics));
+    topicPopularity = popularityResult.status === 'fulfilled' ? popularityResult.value : {};
+    firstWords = new Map();
+    for (const query of queries) {
+      const word = query.split(/[\s?]/, 1)[0];
+      if (word.length > 2) firstWords.set(word, (firstWords.get(word) || 0) + 1);
+    }
+  });
   return loading;
 }
 function nextCharacter(prefix) {
@@ -43,26 +70,87 @@ function lowerBound(items, key) {
   }
   return low;
 }
+function oneEditApart(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    const differences = [];
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differences.push(i);
+    return differences.length === 1 ||
+      (differences.length === 2 && differences[1] === differences[0] + 1 &&
+        a[differences[0]] === b[differences[1]] && a[differences[1]] === b[differences[0]]);
+  }
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  let i = 0, j = 0, skipped = false;
+  while (i < shorter.length && j < longer.length) {
+    if (shorter[i] === longer[j]) { i++; j++; }
+    else if (skipped) return false;
+    else { skipped = true; j++; }
+  }
+  return true;
+}
+function typoSuggestions(key) {
+  const boundary = key.lastIndexOf(' ') + 1;
+  const stem = key.slice(0, boundary), word = key.slice(boundary);
+  if (word.length < 4 || word.length > 24 || !/^[a-z]+$/.test(word)) return [];
+  const counts = new Map();
+  const add = (candidate, count) => {
+    if (candidate[0] === word[0] && oneEditApart(word, candidate)) counts.set(candidate, (counts.get(candidate) || 0) + count);
+  };
+  if (!stem) for (const [candidate, count] of firstWords) add(candidate, count);
+  else {
+    for (let i = lowerBound(queries, stem); i < queries.length && queries[i].startsWith(stem); i++) {
+      add(queries[i].slice(stem.length).split(/[\s?]/, 1)[0], 1);
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([candidate]) => stem + candidate);
+}
+function rankCandidates(key, probabilities) {
+  const candidates = [], continuations = new Map();
+  for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
+    const query = queries[i];
+    if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) continue;
+    const word = query.slice(key.length).trimStart().split(/[\s?]/, 1)[0];
+    continuations.set(word, (continuations.get(word) || 0) + 1);
+    candidates.push({ text: query, word });
+  }
+  const question = /^(how|what|when|where|who|why|which)\s/.test(key);
+  for (const candidate of candidates) {
+    const query = candidate.text, next = query[key.length] || ' ';
+    const probability = probabilities ? probabilities[Math.max(0, model.alphabet.indexOf(next))] || 0 : 0;
+    const popularity = Math.log1p(topicPopularity[query] || 0) * .015;
+    const topicBoost = topicSet.has(query) ? (question ? -.12 : .04) : 0;
+    candidate.score = probability + Math.log1p(continuations.get(candidate.word)) * .025 +
+      popularity + topicBoost - query.length * .001;
+  }
+  candidates.sort((a, b) => b.score - a.score || a.text.localeCompare(b.text));
+  const selected = [], groups = new Map();
+  for (const candidate of candidates) {
+    const count = groups.get(candidate.word) || 0;
+    if (count >= 2) continue;
+    selected.push(candidate.text);
+    groups.set(candidate.word, count + 1);
+    if (selected.length === 5) break;
+  }
+  return selected;
+}
 self.onmessage = async ({ data }) => {
   if (data.type === 'stop') { cache.clear(); return; }
   const { id, input } = data;
-  if (!input || input.length < 2 || input.length > 80 || /[:/]/.test(input)) return self.postMessage({ id, suggestions: [], elapsed: 0 });
+  if (!input || input.length < 2 || input.length > 80 || /[:/]/.test(input) ||
+      /^(how|what|when|where|who|why|which)(\s+(is|are|to|do|does|the|a|an))*\s*$/i.test(input)) {
+    return self.postMessage({ id, suggestions: [], elapsed: 0 });
+  }
   const start = performance.now();
   try {
     await load();
     const key = input.trim().toLowerCase();
     if (cache.has(key)) return self.postMessage({ id, suggestions: cache.get(key), elapsed: performance.now() - start });
     const probabilities = model ? nextCharacter(key) : null;
-    const candidates = [];
-    for (let i = lowerBound(queries, key); i < queries.length && queries[i].startsWith(key); i++) {
-      const query = queries[i];
-      if (query === key || /\b(?:[a-z] ){3,}[a-z]\b/.test(query)) continue;
-      const next = query[key.length] || ' ';
-      const probability = probabilities ? probabilities[Math.max(0, model.alphabet.indexOf(next))] || 0 : 0;
-      candidates.push({ text: query, score: probability - query.length * .001 });
+    let suggestions = rankCandidates(key, probabilities);
+    if (!suggestions.length && queries[lowerBound(queries, key)] !== key) {
+      const corrected = typoSuggestions(key);
+      suggestions = corrected.flatMap(term => [term, ...rankCandidates(term, null).slice(0, 2)]).slice(0, 5);
     }
-    candidates.sort((a,b) => b.score - a.score);
-    const suggestions = candidates.slice(0, 5).map(c => c.text);
     cache.set(key, suggestions);
     if (cache.size > 100) cache.delete(cache.keys().next().value);
     self.postMessage({ id, suggestions, elapsed: performance.now() - start });

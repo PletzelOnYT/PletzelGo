@@ -8,6 +8,7 @@ import json
 import re
 import tempfile
 import urllib.request
+from urllib.error import HTTPError
 from pathlib import Path
 
 import duckdb
@@ -31,16 +32,28 @@ queries = sorted({q.strip().lower() for (q,) in questions if isinstance(q, str) 
 def monthly_titles(year_month):
     year, month = year_month
     url = f'https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia.org/all-access/{year}/{month:02d}/all-days'
-    data = json.loads(request(url))
-    return [row['article'] for row in data['items'][0]['articles']]
+    try:
+        data = json.loads(request(url))
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        print(f'No pageview list for {year}-{month:02d}; skipping')
+        return []
+    return [(row['article'], row['views']) for row in data['items'][0]['articles']]
 
 months = [(year, month) for year in (2023, 2024, 2025) for month in range(1, 13)]
 with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-    lists = pool.map(monthly_titles, months)
-    topics = sorted({
-        title.replace('_', ' ').lower() for titles in lists for title in titles
-        if ':' not in title and title != 'Main_Page'
-        and len(title) <= 100 and VALID.fullmatch(title.replace('_', ' '))
-    })
-(ROOT / 'topics.json').write_text(json.dumps(topics, separators=(',', ':')) + '\n')
+    lists = list(pool.map(monthly_titles, months))
+popularity = {}
+for titles in lists:
+    for title, views in titles:
+        if ':' in title or title == 'Main_Page' or len(title) > 100 or not VALID.fullmatch(title.replace('_', ' ')):
+            continue
+        name = title.replace('_', ' ').lower()
+        popularity[name] = popularity.get(name, 0) + views
+topic_file = ROOT / 'topics.json'
+existing_topics = json.loads(topic_file.read_text()) if topic_file.exists() else []
+topics = sorted(set(popularity) | set(existing_topics))
+topic_file.write_text(json.dumps(topics, separators=(',', ':')) + '\n')
+(ROOT / 'topic-popularity.json').write_text(json.dumps(popularity, sort_keys=True, separators=(',', ':')) + '\n')
 print(f'{len(queries):,} questions; {len(topics):,} topics')

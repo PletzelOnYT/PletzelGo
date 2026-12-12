@@ -10,40 +10,41 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 rows = json.loads((root / 'public/models/queries.json').read_text())
 rows += json.loads((root / 'public/models/topics.json').read_text())
+rows += json.loads((root / 'public/models/simulated.json').read_text())
 alphabet = ' abcdefghijklmnopqrstuvwxyz0123456789-?'
 ids = {c: i for i, c in enumerate(alphabet)}
 rng = np.random.default_rng(2303)
 rng.shuffle(rows)
 
 def sample(source, count):
-    contexts = np.zeros((count, 4), dtype=np.int32)
+    contexts = np.zeros((count, 8), dtype=np.int32)
     targets = np.zeros(count, dtype=np.int32)
     filled = 0
     while filled < count:
         q = source[int(rng.integers(len(source)))]
-        text = '    ' + q.lower()
-        pos = int(rng.integers(4, len(text)))
-        chars = text[pos - 4:pos + 1]
+        text = '        ' + q.lower()
+        pos = int(rng.integers(8, len(text)))
+        chars = text[pos - 8:pos + 1]
         if all(c in ids for c in chars):
-            contexts[filled] = [ids[c] for c in chars[:4]]
-            targets[filled] = ids[chars[4]]
+            contexts[filled] = [ids[c] for c in chars[:8]]
+            targets[filled] = ids[chars[8]]
             filled += 1
     return contexts, targets
 
 split = int(len(rows) * .95)
-train_x, train_y = sample(rows[:split], 180000)
-valid_x, valid_y = sample(rows[split:], 12000)
+train_x, train_y = sample(rows[:split], 200000)
+valid_x, valid_y = sample(rows[split:], 15000)
 vocab = len(alphabet)
 embedding = rng.normal(0, .06, (vocab, 128)).astype('float32')
-w1 = rng.normal(0, .028, (512, 768)).astype('float32')
-b1 = np.zeros(768, dtype='float32')
-wmid = rng.normal(0, .028, (768, 768)).astype('float32')
-bmid = np.zeros(768, dtype='float32')
-w2 = rng.normal(0, .028, (768, vocab)).astype('float32')
+w1 = rng.normal(0, .028, (1024, 1280)).astype('float32')
+b1 = np.zeros(1280, dtype='float32')
+wmid = rng.normal(0, .028, (1280, 1280)).astype('float32')
+bmid = np.zeros(1280, dtype='float32')
+w2 = rng.normal(0, .028, (1280, vocab)).astype('float32')
 b2 = np.zeros(vocab, dtype='float32')
 
 def forward(context):
-    x = embedding[context].reshape(len(context), 512)
+    x = embedding[context].reshape(len(context), 1024)
     h1 = np.tanh(x @ w1 + b1)
     h2 = np.tanh(h1 @ wmid + bmid)
     logits = h2 @ w2 + b2
@@ -69,7 +70,7 @@ for epoch in range(4):
         dh1 = (dh2 @ wmid.T) * (1 - h1 * h1)
         gw1 = x.T @ dh1
         gb1 = dh1.sum(axis=0)
-        de = (dh1 @ w1.T).reshape(len(batch), 4, 128)
+        de = (dh1 @ w1.T).reshape(len(batch), 8, 128)
         rate = .12 / (1 + epoch * .35)
         w2 -= rate * gw2
         b2 -= rate * gb2
@@ -91,13 +92,13 @@ def quantize(tensor):
 tensors = dict(embedding=embedding, w1=w1, b1=b1, wmid=wmid, bmid=bmid, w2=w2, b2=b2)
 model = {
     'name': 'Glinter',
-    'architecture': '4-character embedding, two 768-unit tanh hidden layers, softmax next-character prediction',
+    'architecture': '8-character embedding, two 1280-unit tanh hidden layers, softmax next-character prediction',
     'parameters': int(sum(t.size for t in tensors.values())),
     'quantization': 'symmetric int8 per tensor',
     'alphabet': alphabet,
-    'contextLength': 4,
+    'contextLength': 8,
     'embeddingSize': 128,
-    'hiddenSize': 768,
+    'hiddenSize': 1280,
     'validationLoss': round(float(valid_loss), 4),
     'validationAccuracy': round(float(accuracy), 4),
     **{key: quantize(value) for key, value in tensors.items()},

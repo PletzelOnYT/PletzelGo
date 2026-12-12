@@ -58,63 +58,234 @@ window.glintSuggestions = { getPreferences:getSuggestionPreferences, setPreferen
   candidates:suggestionCandidates, remove:item=>removeSuggestionHistory(item.type==='search'?GLINT_SEARCH_HISTORY:GLINT_VISIT_HISTORY,item.text) };
 
 document.addEventListener('DOMContentLoaded', () => {
-  let worker, timer, requestId=0, activeInput=null, selected=-1, rows=[];
-  const controls = [document.querySelector('.address-bar-input'),document.querySelector('.main-search-input')].filter(Boolean);
+  let worker, timer, requestId = 0, activeInput = null, selectedKey = null, rows = [];
+  const controls = [document.querySelector('.address-bar-input'), document.querySelector('.main-search-input')].filter(Boolean);
+  const popups = new Map();
+  const predictionCache = new Map(), pendingQueries = new Map();
+  const searchIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+  const historyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 17v-5h5M12 7v5l3 2"/></svg>';
+  const keyOf = row => row.type === 'search-action' ? 'action' : row.text.toLowerCase();
+
   for (const input of controls) {
-    const popup=document.createElement('div'); popup.className='glint-suggestions'; popup.setAttribute('role','listbox'); popup.hidden=true;
-    popup.id=input===controls[0]?'address-suggestions':'new-tab-suggestions';
-    input.setAttribute('aria-controls',popup.id); input.setAttribute('aria-expanded','false'); input.setAttribute('autocomplete','off');
+    const popup = document.createElement('div');
+    popup.className = 'glint-suggestions';
+    popup.setAttribute('role', 'listbox');
+    popup.hidden = true;
+    popup.id = input === controls[0] ? 'address-suggestions' : 'new-tab-suggestions';
+    input.setAttribute('aria-controls', popup.id);
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('autocomplete', 'off');
     input.parentElement.append(popup);
-    input.addEventListener('input',()=>update(input));
-    input.addEventListener('focus',()=>update(input));
-    input.addEventListener('keydown',event=>{
-      if (event.key==='Escape') { close(); return; }
+    popups.set(input, popup);
+    input.addEventListener('input', () => update(input));
+    input.addEventListener('focus', () => update(input));
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { close(); return; }
       if (!rows.length || popup.hidden) return;
-      if (event.key==='ArrowDown'||event.key==='ArrowUp') {
-        event.preventDefault(); selected=(selected+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length; render(input); return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const oldIndex = rows.findIndex(row => keyOf(row) === selectedKey);
+        const index = oldIndex < 0
+          ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
+          : (oldIndex + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+        select(keyOf(rows[index]));
+        return;
       }
-      if (event.key==='Enter'&&selected>=0) { event.preventDefault(); choose(rows[selected],input); return; }
-      if (event.key==='Delete'&&event.shiftKey&&selected>=0&&(rows[selected].type==='search'||rows[selected].source==='history')) {
-        event.preventDefault();window.glintSuggestions.remove(rows[selected]);update(input);
+      const selected = rows.find(row => keyOf(row) === selectedKey);
+      if (event.key === 'Enter' && selected) { event.preventDefault(); choose(selected, input); return; }
+      if (event.key === 'Delete' && event.shiftKey && selected &&
+          (selected.type === 'search' || selected.source === 'history')) {
+        event.preventDefault();
+        window.glintSuggestions.remove(selected);
+        update(input);
       }
     });
-    popup.addEventListener('pointerdown',event=>event.preventDefault());
+    popup.addEventListener('pointerdown', event => event.preventDefault());
   }
-  document.addEventListener('pointerdown',event=>{if(!event.target.closest('.glint-suggestions,.address-bar-container,.search-bar'))close();});
-  function close(){ clearTimeout(timer);requestId++;for(const input of controls){const popup=document.getElementById(input.getAttribute('aria-controls'));popup.hidden=true;input.setAttribute('aria-expanded','false');}activeInput=null;rows=[];selected=-1; }
-  function choose(row,input){close();input.value=row.text;window.handleSearch(row.text,window.activeTabId||'newtab'); if(row.type==='search'||row.type==='ai'||row.type==='search-action')window.glintSuggestions.recordSearch(row.text);}
-  function render(input){
-    const popup=document.getElementById(input.getAttribute('aria-controls'));popup.replaceChildren();
-    for(const [index,row] of rows.entries()){
-      const item=document.createElement('div');item.className='glint-suggestion'+(index===selected?' selected':'');item.setAttribute('role','option');item.setAttribute('aria-selected',String(index===selected));
-      const icon=document.createElement('span');icon.className='glint-suggestion-icon';
-      if(row.type==='history'&&row.favicon){const img=document.createElement('img');img.src=row.favicon;img.alt='';icon.append(img);}else if(row.type==='internal'){const img=document.createElement('img');img.src='/images/logo.png';img.alt='';icon.append(img);}else {icon.innerHTML=row.type==='history'
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 17v-5h5M12 7v5l3 2"/></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';}
-      const copy=document.createElement('span');copy.className='glint-suggestion-copy';const label=document.createElement('span');label.className='glint-suggestion-label';
-      const text=row.title||row.text, match=text.toLowerCase().indexOf(input.value.trim().toLowerCase());
-      if(match>=0){label.append(document.createTextNode(text.slice(0,match)));const strong=document.createElement('strong');strong.textContent=text.slice(match,match+input.value.trim().length);label.append(strong,document.createTextNode(text.slice(match+input.value.trim().length)));}else label.textContent=text;
-      copy.append(label);if(row.title){const secondary=document.createElement('small');secondary.textContent=row.text;copy.append(secondary);}
-      item.append(icon,copy);item.addEventListener('pointerenter',()=>{selected=index;for(const [i,element] of [...popup.children].entries()){element.classList.toggle('selected',i===selected);element.setAttribute('aria-selected',String(i===selected));}});item.addEventListener('click',()=>choose(row,input));popup.append(item);
+
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('.glint-suggestions,.address-bar-container,.search-bar')) close();
+  });
+
+  function close() {
+    clearTimeout(timer);
+    requestId++;
+    for (const input of controls) {
+      popups.get(input).hidden = true;
+      input.setAttribute('aria-expanded', 'false');
     }
-    popup.hidden=!rows.length;input.setAttribute('aria-expanded',String(!!rows.length));
+    activeInput = null;
+    rows = [];
+    selectedKey = null;
   }
-  function update(input){
-    clearTimeout(timer); const id=++requestId; activeInput=input;selected=-1;const query=input.value.trim();
-    if(!query){close();return;}
-    const seen=new Set();rows=[{text:query,type:'search-action'}];seen.add(query.toLowerCase());
-    for(const row of window.glintSuggestions.candidates(query)) {const key=row.text.toLowerCase();if(!seen.has(key)){rows.push(row);seen.add(key);}if(rows.length===7)break;}
+
+  function choose(row, input) {
+    close();
+    input.value = row.text;
+    window.handleSearch(row.text, window.activeTabId || 'newtab');
+    if (row.type === 'search' || row.type === 'ai' || row.type === 'search-action') {
+      window.glintSuggestions.recordSearch(row.text);
+    }
+  }
+
+  function select(key) {
+    selectedKey = key;
+    const popup = activeInput && popups.get(activeInput);
+    if (!popup) return;
+    for (const item of popup.children) {
+      const chosen = item.dataset.key === key;
+      if (item.classList.contains('selected') !== chosen) item.classList.toggle('selected', chosen);
+      if (item.getAttribute('aria-selected') !== String(chosen)) item.setAttribute('aria-selected', String(chosen));
+    }
+  }
+
+  function makeItem() {
+    const item = document.createElement('div');
+    item.className = 'glint-suggestion';
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
+    const icon = document.createElement('span');
+    icon.className = 'glint-suggestion-icon';
+    const copy = document.createElement('span');
+    copy.className = 'glint-suggestion-copy';
+    const label = document.createElement('span');
+    label.className = 'glint-suggestion-label';
+    copy.append(label);
+    item.append(icon, copy);
+    item.addEventListener('pointerenter', () => select(item.dataset.key));
+    item.addEventListener('click', () => {
+      const row = rows.find(candidate => keyOf(candidate) === item.dataset.key);
+      if (row && activeInput) choose(row, activeInput);
+    });
+    return item;
+  }
+
+  function updateItem(item, row, query) {
+    item.dataset.key = keyOf(row);
+    const [icon, copy] = item.children;
+    if (item.dataset.type !== row.type || item.dataset.favicon !== (row.favicon || '')) {
+      icon.replaceChildren();
+      if (row.type === 'history' && row.favicon) {
+        const img = document.createElement('img'); img.src = row.favicon; img.alt = ''; icon.append(img);
+      } else if (row.type === 'internal') {
+        const img = document.createElement('img'); img.src = '/images/logo.png'; img.alt = ''; icon.append(img);
+      } else icon.innerHTML = row.type === 'history' ? historyIcon : searchIcon;
+      item.dataset.type = row.type;
+      item.dataset.favicon = row.favicon || '';
+    }
+    const label = copy.firstElementChild;
+    const text = row.title || row.text;
+    const highlight = query.toLowerCase();
+    if (item.dataset.label !== text || item.dataset.highlight !== highlight) {
+      const match = text.toLowerCase().indexOf(highlight);
+      if (match >= 0 && highlight) {
+        const strong = document.createElement('strong');
+        strong.textContent = text.slice(match, match + highlight.length);
+        label.replaceChildren(document.createTextNode(text.slice(0, match)), strong,
+          document.createTextNode(text.slice(match + highlight.length)));
+      } else label.textContent = text;
+      item.dataset.label = text;
+      item.dataset.highlight = highlight;
+    }
+    let secondary = copy.querySelector('small');
+    if (row.title) {
+      if (!secondary) { secondary = document.createElement('small'); copy.append(secondary); }
+      if (secondary.textContent !== row.text) secondary.textContent = row.text;
+    } else secondary?.remove();
+    const chosen = selectedKey === item.dataset.key;
+    if (item.classList.contains('selected') !== chosen) item.classList.toggle('selected', chosen);
+    if (item.getAttribute('aria-selected') !== String(chosen)) item.setAttribute('aria-selected', String(chosen));
+  }
+
+  function render(input) {
+    const popup = popups.get(input);
+    const query = input.value.trim();
+    const existing = new Map([...popup.children].map(item => [item.dataset.key, item]));
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
+      const key = keyOf(row);
+      const item = existing.get(key) || makeItem();
+      existing.delete(key);
+      updateItem(item, row, query);
+      if (popup.children[index] !== item) popup.insertBefore(item, popup.children[index] || null);
+    }
+    for (const item of existing.values()) item.remove();
+    const visible = rows.length > 0;
+    if (popup.hidden === visible) popup.hidden = !visible;
+    if (input.getAttribute('aria-expanded') !== String(visible)) input.setAttribute('aria-expanded', String(visible));
+  }
+
+  function mergeRows(query, predictions) {
+    const seen = new Set();
+    const next = [];
+    const add = row => {
+      const key = keyOf(row);
+      if (next.length < 7 && !seen.has(key)) { next.push(row); seen.add(key); }
+    };
+    add({ text: query, type: 'search-action' });
+    for (const row of window.glintSuggestions.candidates(query)) add(row);
+    const predicted = predictions === null
+      ? rows.filter(row => row.type === 'ai' && row.text.toLowerCase().startsWith(query.toLowerCase()))
+      : predictions.map(text => ({ text, type: 'ai' }));
+    // Keep existing matching predictions in place when a new worker result arrives.
+    if (predictions !== null) {
+      const retained = rows.filter(row => row.type === 'ai' && predicted.some(item => item.text === row.text));
+      for (const row of retained) add(row);
+    }
+    for (const row of predicted) add(row);
+    rows = next;
+    if (selectedKey === query.toLowerCase()) selectedKey = 'action';
+    if (!rows.some(row => keyOf(row) === selectedKey)) selectedKey = null;
+  }
+
+  function update(input) {
+    clearTimeout(timer);
+    const id = ++requestId;
+    if (activeInput && activeInput !== input) {
+      popups.get(activeInput).hidden = true;
+      activeInput.setAttribute('aria-expanded', 'false');
+      rows = [];
+      selectedKey = null;
+    }
+    activeInput = input;
+    const query = input.value.trim();
+    if (!query) { close(); return; }
+    const cached = predictionCache.get(query.toLowerCase());
+    mergeRows(query, cached || null);
     render(input);
-    if(!getSuggestionPreferences().ai||/^\w+:\/\//.test(query))return;
-    timer=setTimeout(()=>{
-      if(!worker) {worker=new Worker('/js/search-suggestions-worker.js');worker.onmessage=({data})=>{
-        if(data.id!==requestId||!activeInput||!getSuggestionPreferences().ai)return;
-        for(const text of data.suggestions){const key=text.toLowerCase();if(!rows.some(r=>r.text.toLowerCase()===key))rows.push({text,type:'ai'});}
-        rows=rows.slice(0,7);render(activeInput);
-      };}
-      worker.postMessage({id,input:query});
-    },80);
+    if (!getSuggestionPreferences().ai || cached || /^\w+:\/\//.test(query)) return;
+    timer = setTimeout(() => {
+      if (!worker) {
+        worker = new Worker('/js/search-suggestions-worker.js');
+        worker.onmessage = ({ data }) => {
+          const predictedQuery = pendingQueries.get(data.id);
+          pendingQueries.delete(data.id);
+          if (predictedQuery && !data.error) {
+            predictionCache.delete(predictedQuery);
+            predictionCache.set(predictedQuery, data.suggestions);
+            if (predictionCache.size > 100) predictionCache.delete(predictionCache.keys().next().value);
+          }
+          if (data.id !== requestId || !activeInput || !getSuggestionPreferences().ai) return;
+          mergeRows(activeInput.value.trim(), data.suggestions);
+          render(activeInput);
+        };
+      }
+      pendingQueries.set(id, query.toLowerCase());
+      worker.postMessage({ id, input: query });
+    }, 80);
   }
-  window.addEventListener('glint:suggestion-preferences',()=>{if(!getSuggestionPreferences().ai){clearTimeout(timer);requestId++;worker?.terminate();worker=null;}if(activeInput)update(activeInput);});
-  window.glintSuggestions.close=close;
+
+  window.addEventListener('glint:suggestion-preferences', () => {
+    if (!getSuggestionPreferences().ai) {
+      clearTimeout(timer);
+      requestId++;
+      worker?.terminate();
+      worker = null;
+      pendingQueries.clear();
+      predictionCache.clear();
+      rows = rows.filter(row => row.type !== 'ai');
+    }
+    if (activeInput) update(activeInput);
+  });
+  window.glintSuggestions.close = close;
 });

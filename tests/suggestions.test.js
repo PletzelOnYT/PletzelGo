@@ -37,29 +37,48 @@ test('quantized worker predicts locally and keeps a statistical corpus fallback'
   const model=JSON.parse(readFileSync(new URL('../public/models/glinter-model.json', import.meta.url)));
   const queries=JSON.parse(readFileSync(new URL('../public/models/queries.json', import.meta.url)));
   const topics=JSON.parse(readFileSync(new URL('../public/models/topics.json', import.meta.url)));
+  const simulated=JSON.parse(readFileSync(new URL('../public/models/simulated.json', import.meta.url)));
+  const simple=JSON.parse(readFileSync(new URL('../public/models/simple-topics.json', import.meta.url)));
+  const popularity=JSON.parse(readFileSync(new URL('../public/models/topic-popularity.json', import.meta.url)));
   assert.equal(model.name,'Glinter');
   assert.equal(model.quantization,'symmetric int8 per tensor');
-  assert.ok(model.parameters>=1000000);
+  assert.ok(model.parameters>=3000000);
   assert.ok(queries.length>90000);
   assert.ok(topics.length>10000);
-  async function predict(withModel,input='climate') {
+  assert.equal(simulated.length,100000);
+  assert.ok(simple.length>150000);
+  function createPredictor(withModel) {
     const messages=[];
     const sandbox=vm.createContext({self:{postMessage:m=>messages.push(m)},fetch:async url=>url.includes('glinter-model')
-      ? {ok:withModel,json:async()=>model} : {ok:true,json:async()=>url.includes('topics')?topics:queries},
+      ? {ok:withModel,json:async()=>model}
+      : {ok:true,json:async()=>url.includes('topic-popularity')?popularity:url.includes('simple-topics')?simple:url.includes('topics')?topics:url.includes('simulated')?simulated:queries},
       atob,Float32Array,Math,performance,Promise,Error});
     vm.runInContext(workerSource,sandbox);
-    await sandbox.self.onmessage({data:{id:1,input}});
-    await sandbox.self.onmessage({data:{id:2,input:input+'x'}});
-    return {initial:messages[0],warm:messages[1]};
+    return async input => {
+      const id=messages.length+1;
+      await sandbox.self.onmessage({data:{id,input}});
+      return messages.at(-1);
+    };
   }
-  const neural=(await predict(true)).initial, fallback=(await predict(false)).initial;
+  const predict=createPredictor(true), fallbackPredict=createPredictor(false);
+  const neural=await predict('climate'), fallback=await fallbackPredict('climate');
   assert.ok(neural.suggestions.every(q=>q.startsWith('climate')));
   assert.ok(fallback.suggestions.every(q=>q.startsWith('climate')));
   assert.ok(fallback.suggestions.length>0);
-  const warm=(await predict(true,'how to')).warm;
+  const warm=await predict('climatex');
   assert.ok(warm.elapsed<100, `warm inference took ${warm.elapsed} ms`);
-  const general=(await predict(true,'javas')).initial;
+  const general=await predict('javas');
   assert.ok(general.suggestions.some(q=>q.startsWith('javascript')));
-  const question=(await predict(true,'how to')).initial;
+  const programming=await predict('pytho');
+  assert.ok(programming.suggestions.some(q=>q.startsWith('python')));
+  const everyday=await predict('weath');
+  assert.ok(everyday.suggestions.some(q=>q.startsWith('weather')));
+  const typo=await predict('javascrpt');
+  assert.ok(typo.suggestions.some(q=>q.startsWith('javascript')));
+  const exact=await predict('recipe');
+  assert.equal(exact.suggestions.length,0);
+  const generic=await predict('how to');
+  assert.equal(generic.suggestions.length,0);
+  const question=await predict('how to ma');
   assert.ok(question.suggestions.length>0);
 });

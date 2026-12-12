@@ -4,6 +4,25 @@
     {
       "releaseDate": "2026-12-12",
       "added": [
+        "Expanded Glinter training with 100,000 attributed clean simulated queries and added 156,560 concise Simple English Wikipedia titles for broader local completion coverage.",
+        "Added one-edit spelling correction for missing prefixes, including adjacent letter transpositions."
+      ],
+      "improvements": [
+        "Trained a 3,006,631-parameter quantized Glinter model with longer context, improving held-out next-character accuracy from 34.4% to 36.2% on the same expanded evaluation set.",
+        "Ranked suggestions using query context, historical topic popularity, and diverse continuations while keeping warm worker inference below 100 ms in benchmarks.",
+        "Cached recent predictions in the interface and reused suggestion rows to keep matching results stable while typing and deleting."
+      ],
+      "bugFixes": [
+        "Stopped the suggestion dropdown from flashing, rebuilding unchanged rows, or replaying its opening animation on updates.",
+        "Preserved keyboard selection when a completed suggestion becomes the direct search action, and ignored stale prediction responses."
+      ],
+      "version": "2.3.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-12",
+      "added": [
         "Introduced Glinter, a locally trained 1,019,559-parameter quantized neural search completion model.",
         "Expanded local suggestion coverage with attributed real search questions and popular Wikipedia topics."
       ],

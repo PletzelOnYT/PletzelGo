@@ -1451,9 +1451,7 @@ body.dragging {
   background: var(--bg-dropdown);
   box-shadow: 0 9px 22px var(--shadow);
   color: var(--text-primary);
-  animation: glint-suggestions-open 120ms ease-out;
 }
-@keyframes glint-suggestions-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .glint-suggestion {
   display: flex;
   align-items: center;
@@ -1471,7 +1469,6 @@ body.dragging {
 .glint-suggestion-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glint-suggestion-label strong { font-weight: 700; }
 .glint-suggestion-copy small { overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; font: 12px Arial, sans-serif; }
-@media (prefers-reduced-motion: reduce) { .glint-suggestions { animation: none; } }
 
 .toolbar:has(.address-bar-input:focus) { z-index: 1001; }
 
