@@ -6,6 +6,17 @@
       "added": [],
       "improvements": [],
       "bugFixes": [
+        "Removed the unwanted divider above the project license notice on Open-source licenses."
+      ],
+      "version": "2.0.2",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-12",
+      "added": [],
+      "improvements": [],
+      "bugFixes": [
         "Technical information falls back to generated build metadata when the live API is unavailable, with clearly labeled build-environment details.",
         "Release notes display as readable sections and bullet lists.",
         "Improved wrapping and sizing for About pages, license text, and the address bar in narrow windows."
