@@ -1,0 +1,47 @@
+# Glint versioning policy
+
+At the beginning of every development task, inspect `public/version.json`.
+Glint's baseline is 2.0.0, Development, build 2.0.0-dev.1. The repository is
+https://github.com/PletzelOnYT/PletzelGo.
+
+Every successfully completed and tested software update MUST include exactly one
+Semantic Versioning increment and a meaningful `public/changelog.json` entry.
+Do not bump per file or for failed, incomplete, reverted, or experimental work.
+
+- PATCH: bug fixes, minor UI changes, animation improvements, performance
+  optimizations, small quality-of-life improvements, and compatibility fixes.
+- MINOR: new settings sections, browser features, significant interface
+  improvements, major performance improvements, or compatible new functionality.
+  Reset PATCH to zero.
+- MAJOR: only complete/substantial browser rewrites, fundamental architecture
+  changes, or major breaking changes. These must be extremely rare. NEVER bump
+  to 3.0.0 or any later major without explicit user approval. Reset MINOR/PATCH.
+
+Components are integers: 2.0.9 becomes 2.0.10, never automatically 2.1.0.
+After tests pass, classify the complete update and prepare a JSON notes file with
+`releaseDate` (actual release date, YYYY-MM-DD), `added`, `improvements`, and
+`bugFixes` arrays. Empty categories are allowed; at least one meaningful note is
+required. Run `npm run release:update -- patch /path/to/notes.json` (or `minor`).
+Only after explicit user approval may `major` and `--approve-major` be used.
+The helper synchronizes version.json, package.json, applicable npm root lockfile
+metadata and the build identifier, and prepends the changelog entry. The current
+pnpm and Bun lock formats contain no root application version. Never change
+DEPENDENCY versions to match Glint's version. Do not run the helper again for the
+same completed update.
+
+Retain all previous changelog entries permanently, newest first. Each entry must
+contain version, releaseDate, releaseChannel, updateType, added, improvements,
+and bugFixes. Never invent historical changes or use generic commit messages.
+`glint://settings/help/whats-new` must display this structured file.
+
+Use version.json as the installed application version. Keep About Glint,
+technical information, open-source licenses, What's new, and update checking
+consistent. Display the installed version separately from the latest published
+GitHub release. Build identifiers use VERSION-dev.N for Development,
+VERSION-beta.N for Beta, and VERSION for Stable. Generate the actual build date
+at build time; never hardcode it in source or confuse it with the release date.
+Build/start operations must not increment versions.
+
+Run `npm run test:version` and `npm run build` plus checks appropriate to the
+software change. Build validation must reject inconsistent metadata. Review the
+diff and commit only the intended changes, preserving unrelated workspace work.

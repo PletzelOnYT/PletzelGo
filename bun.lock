@@ -2,7 +2,7 @@
   "lockfileVersion": 1,
   "workspaces": {
     "": {
-      "name": "uv-app",
+      "name": "glint",
       "dependencies": {
         "@fastify/static": "^8.0.2",
         "@mercuryworkshop/bare-mux": "^2.1.6",

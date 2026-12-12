@@ -1,6 +1,6 @@
 {
-  "name": "uv-app",
-  "version": "1.0.0",
+  "name": "glint",
+  "version": "2.0.0",
   "description": "Ultraviolet instance",
   "type": "module",
   "author": "",
@@ -14,6 +14,11 @@
   "packageManager": "pnpm@9.12.2",
 
   "scripts": {
+    "generate:about": "node scripts/generate-about-metadata.js",
+    "check:version": "node scripts/version.js check",
+    "release:update": "node scripts/version.js bump",
+    "build": "npm run check:version && npm run generate:about",
+    "test:version": "node --test tests/version.test.js",
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "check-node": "node -e \"const v=process.versions.node.split('.')[0]; if(v!== '20'){ console.error('❌ Node 20 required'); process.exit(1); }\""

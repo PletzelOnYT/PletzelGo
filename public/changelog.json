@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "version": "2.0.0",
+      "releaseDate": "2026-12-12",
+      "releaseChannel": "Development",
+      "updateType": "major",
+      "added": [
+        "Structured release notes available in What’s new.",
+        "Persistent Semantic Versioning policy and release metadata validation."
+      ],
+      "improvements": [
+        "Established Glint 2.0.0 as the development baseline for the major project overhaul.",
+        "Unified version and build identifiers across About Glint metadata."
+      ],
+      "bugFixes": [
+        "Distinguish the installed version from the latest published release in update checks."
+      ]
+    }
+  ]
+}
