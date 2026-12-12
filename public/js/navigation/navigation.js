@@ -79,6 +79,7 @@ function navigateTo(url, tabId, isHistoryNavigation = false) {
     return false;
   }
 
+  if (!isHistoryNavigation) window.glintSuggestions?.recordVisit(parsedUrl.href);
   tabs[tabId].url = parsedUrl.href;
   tabs[tabId].title = window.getWebsiteName(parsedUrl.href);
   tabs[tabId].isNewTab = false;

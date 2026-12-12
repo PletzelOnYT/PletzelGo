@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.glintSettings?.searchEngine
     );
     if (!searchUrl) return;
+    if (!/^https?:\/\//i.test(searchTerm) && !/^glint:\/\//i.test(searchTerm)) window.glintSuggestions?.recordSearch(searchTerm);
 
     window.dispatchEvent(new CustomEvent('glint:search', {
       detail: { searchTerm: searchTerm, searchUrl: searchUrl }

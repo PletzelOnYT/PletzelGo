@@ -1,0 +1,15 @@
+# Local search suggestion model
+
+Glint Query Character Predictor is a small, locally trained neural next-character model. It uses embeddings for the last three characters, a 128-unit tanh hidden layer, and a softmax output. It has 15,311 trainable parameters. Weights are stored as symmetric int8 values, decoded in a Web Worker and used to rank matching queries from a bundled corpus. The model does not generate arbitrary text. The corpus and model are fetched from the Glint origin when first needed; keystrokes are not sent to any AI service.
+
+The model was trained with `python3 scripts/train-suggestions.py` (NumPy required) on 9,858 sampled English queries from [Wikipedia English IR Simulated Search Queries](https://huggingface.co/datasets/hotchpotch/wikipedia-english-ir-simulated-search-queries) by hotchpotch. The dataset card specifies [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `public/models/queries.json` is derived from that dataset and is distributed under CC BY-SA 4.0 with this attribution. The neural weights are distributed under the project's AGPL-3.0 license. The bundled sample is a small Wikipedia-oriented query set; it is not a general web query log. No personal user queries were used to train it.
+
+Existing pretrained query completion models found during research were either much larger, unrelated to general search, or lacked clear licensing. This purpose-built model is smaller than the preferred 1–10 million parameter range because the available licensed query sample is small; a larger model would add size and latency without justified quality. A statistical prefix-match fallback runs if the weights cannot load. Previously searched queries, locally visited pages and domains, and internal pages appear immediately before model results.
+
+Reproducing the model requires the bundled `queries.json`, Python 3, and NumPy. Training is deterministic with seed 2303. The JSON corpus and model are intentionally separate from the application's license.
+
+## Measurements and limits
+
+On Chromium in the project Codespace, ten warm worker requests averaged **0.63 ms** (maximum **1.43 ms**) of worker processing time. This excludes the 80 ms typing debounce and first load. The quantized model is **20,911 bytes**, the query corpus is **469,677 bytes**, and decoded float32 weights occupy **61,244 bytes** (15,311 × 4). The worker also holds the corpus as JavaScript strings; its exact heap size varies by browser. The observed page JavaScript heap was about **12.7 MB** during the browser check, but this is the whole page and does not isolate worker memory.
+
+Quality is limited by corpus coverage. For `climate`, the sample offers only one related completion; for `computer`, it offers none. Stored searches and visited pages have priority, and Glint always leaves the typed query available as the first action. Broad prompts such as `how to` are withheld from model completion to avoid unrelated predictions. This model should be understood as a small local query predictor, not a general-purpose assistant.

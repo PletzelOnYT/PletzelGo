@@ -1,6 +1,6 @@
 importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = 'glint-v15';
+const CACHE_VERSION = 'glint-v16';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
 const STATIC_ASSETS = [
@@ -21,6 +21,10 @@ const STATIC_ASSETS = [
   '/js/settings/search-engines.js',
   '/js/settings/settings.js',
   '/js/search.js',
+  '/js/search-suggestions.js',
+  '/js/search-suggestions-worker.js',
+  '/models/query-predictor.json',
+  '/models/queries.json',
   '/js/options.js',
   '/js/utils/url-utils.js',
   '/js/utils/favicon.js',

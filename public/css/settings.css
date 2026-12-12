@@ -1522,3 +1522,11 @@ body:has(.internal-page-active) {
 .settings-about-row-copy {
   min-width: 0;
 }
+
+.settings-suggestion-card { margin-top: 20px; padding: 18px 20px; }
+.settings-suggestion-card h2 { margin-bottom: 10px; }
+.settings-suggestion-option { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 62px; padding: 10px 0; border-top: 1px solid var(--settings-outline-color); cursor: pointer; }
+.settings-suggestion-option span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.settings-suggestion-option strong { color: var(--settings-heading-color); font-weight: 500; }
+.settings-suggestion-option small { color: var(--settings-copy-color); font-size: 12px; line-height: 18px; }
+.settings-suggestion-option input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--settings-accent-color); cursor: pointer; }

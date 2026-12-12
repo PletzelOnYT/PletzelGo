@@ -3,6 +3,21 @@
   "entries": [
     {
       "releaseDate": "2026-12-12",
+      "added": [
+        "Local search suggestions for the address bar and New Tab search, combining saved searches, visited pages and domains, internal pages, and a small neural query predictor.",
+        "Separate Search settings controls for local AI predictions, previous searches, and browsing history suggestions."
+      ],
+      "improvements": [
+        "Prediction runs on demand in a Web Worker using a compact int8 model and an openly licensed query sample; a statistical prefix matcher remains available if model weights fail to load.",
+        "Suggestion menus support keyboard selection, mouse selection, dismissal, deduplication, and history removal."
+      ],
+      "bugFixes": [],
+      "version": "2.1.0",
+      "releaseChannel": "Development",
+      "updateType": "minor"
+    },
+    {
+      "releaseDate": "2026-12-12",
       "added": [],
       "improvements": [
         "The release helper now keeps the README's current version and build synchronized with release metadata."

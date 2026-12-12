@@ -1037,6 +1037,20 @@ function renderSearchSettingsPage() {
         ${renderSettingsNavIcon('chevron')}
       </button>
     </section>
+    <section class="settings-card settings-suggestion-card" aria-label="Search suggestions">
+      <h2>Search suggestions</h2>
+      ${[
+        ['ai', 'AI-powered search suggestions', 'Get intelligent search suggestions as you type using a lightweight local AI model.'],
+        ['searches', 'Previous search suggestions', 'Suggest searches you entered before.'],
+        ['history', 'Browsing history suggestions', 'Suggest pages and domains you visited in Glint.']
+      ].map(([key, label, description]) => `
+        <label class="settings-suggestion-option">
+          <span><strong>${label}</strong><small>${description}</small></span>
+          <input type="checkbox" data-suggestion-preference="${key}"
+            ${window.glintSuggestions?.getPreferences()[key] ? 'checked' : ''}>
+        </label>
+      `).join('')}
+    </section>
     ${renderSearchEngineModal(selectedId)}
   `;
 }
@@ -1212,6 +1226,11 @@ function initializeSettingsPageEvents() {
   const internalPage = document.getElementById('internal-page');
   if (!internalPage || internalPage.dataset.eventsAttached) return;
   internalPage.dataset.eventsAttached = 'true';
+
+  internalPage.addEventListener('change', (event) => {
+    const key = event.target.dataset.suggestionPreference;
+    if (key) window.glintSuggestions?.setPreference(key, event.target.checked);
+  });
 
   internalPage.addEventListener('click', (event) => {
     const navigationButton = event.target.closest('[data-settings-url]');
