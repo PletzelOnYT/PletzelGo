@@ -54,6 +54,7 @@ function setTabFavicon(tabId, faviconUrl) {
     tab.insertBefore(favicon, tab.firstChild);
   }
 
+  favicon.classList.toggle('internal-favicon', Boolean(tabs[tabId].isInternalPage));
   favicon.onerror = () => favicon.remove();
   favicon.src = faviconUrl;
 }

@@ -1,22 +1,26 @@
 import { createServer } from "node:http";
 import { hostname } from "node:os";
-import wisp from "wisp-server-node";
+import { server as wisp } from "@mercuryworkshop/wisp-js/server";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
 import fastifyCompress from "@fastify/compress";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { epoxyPath } from "@mercuryworkshop/epoxy-transport";
-import { baremuxPath } from "@mercuryworkshop/bare-mux/node";
+import { scramjetPath } from "@mercuryworkshop/scramjet/path";
+import { controllerPath } from "@mercuryworkshop/scramjet-controller/path";
+import { generateAboutArtifacts } from './about-metadata.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const publicDir = path.join(__dirname, '..', 'public');
+const projectRoot = path.resolve(__dirname, '..');
+const publicDir = path.join(projectRoot, 'public');
+const epoxyPath = path.dirname(fileURLToPath(import.meta.resolve("@mercuryworkshop/epoxy-transport")));
 
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 8081;
 const HOST = process.env.HOST || '0.0.0.0';
 const NODE_ENV = process.env.NODE_ENV || 'production';
+const { runtimeMetadata: aboutMetadata } = generateAboutArtifacts({ root: projectRoot });
 
 const activeConnections = new Set();
 
@@ -60,6 +64,48 @@ const fastify = Fastify({
 	connectionTimeout: 30000
 });
 
+fastify.addHook("onSend", async (request, reply, payload) => {
+	const pathname = request.url.split("?", 1)[0];
+	if (pathname === "/reset-cache") {
+		reply.header("Cache-Control", "no-store");
+	} else if (
+		pathname === "/" ||
+		pathname === "/index.html" ||
+		pathname === "/sw.js" ||
+		/\.(html|css|js|mjs|wasm)$/i.test(pathname)
+	) {
+		reply.header("Cache-Control", "no-cache");
+	}
+	return payload;
+});
+
+fastify.get("/reset-cache", (request, reply) => {
+	return reply.type("text/html; charset=utf-8").send(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Refreshing Glint</title></head>
+<body>
+<p id="status">Removing this app's old service worker and cached assets…</p>
+<script>
+(async () => {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (registration) await registration.unregister();
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames
+      .filter((name) => name.startsWith('glint-') || name.startsWith('pletzelgo-'))
+      .map((name) => caches.delete(name)));
+    window.location.replace('/');
+  } catch (error) {
+    document.getElementById('status').textContent =
+      'Could not refresh the app cache: ' + error.message;
+    console.error('App cache refresh failed:', error);
+  }
+})();
+</script>
+</body>
+</html>`);
+});
+
 fastify.register(fastifyCompress, {
 	global: true,
 	threshold: 1024,
@@ -81,6 +127,10 @@ fastify.register(fastifyStatic, {
 
 fastify.get("/", (req, reply) => {
 	return reply.sendFile("index.html", publicDir);
+});
+
+fastify.get("/favicon.ico", (req, reply) => {
+	return reply.sendFile("images/favicon.png", publicDir);
 });
 
 const faviconCache = new Map();
@@ -180,8 +230,16 @@ fastify.register(fastifyStatic, {
 });
 
 fastify.register(fastifyStatic, {
-	root: baremuxPath,
-	prefix: "/baremux/",
+	root: scramjetPath,
+	prefix: "/scram/",
+	decorateReply: false,
+	cacheControl: true,
+	maxAge: 86400000
+});
+
+fastify.register(fastifyStatic, {
+	root: controllerPath,
+	prefix: "/controller/",
 	decorateReply: false,
 	cacheControl: true,
 	maxAge: 86400000
@@ -193,6 +251,11 @@ fastify.get("/health", (req, reply) => {
 		uptime: process.uptime(),
 		connections: activeConnections.size
 	});
+});
+
+fastify.get("/api/about/metadata", (req, reply) => {
+	reply.header('Cache-Control', 'no-store');
+	return reply.send(aboutMetadata);
 });
 
 fastify.setErrorHandler((error, request, reply) => {

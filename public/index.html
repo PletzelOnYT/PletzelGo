@@ -4,9 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PletzelGo Browser</title>
+  <title>Glint Browser</title>
 
-  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link id="app-favicon" rel="icon" type="image/png" href="images/favicon.png">
 
   <style>
     :root {
@@ -46,6 +46,7 @@
   </style>
 
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/settings.css">
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 
@@ -62,26 +63,24 @@
     });
   </script>
 
-  <script src="baremux/index.js" defer></script>
-  <script src="epoxy/index.js" defer></script>
+  <script src="/scram/scramjet.js" defer></script>
+  <script src="/controller/controller.api.js" defer></script>
 
   <script src="js/utils/url-utils.js" defer></script>
   <script src="js/utils/favicon.js" defer></script>
   <script src="js/utils/proxy-frames.js" defer></script>
-  <script src="js/utils/display-overlay.js" defer></script>
 
   <script src="js/tabs/tab-history.js" defer></script>
   <script src="js/tabs/tab-storage.js" defer></script>
   <script src="js/tabs/tab-dragging.js" defer></script>
   <script src="js/tabs/tab-management.js" defer></script>
 
+  <script src="js/settings/search-engines.js" defer></script>
+  <script src="js/settings/settings.js" defer></script>
   <script src="js/navigation/navigation.js" defer></script>
   <script src="js/search.js" defer></script>
-  <script src="js/proxy-config.js" defer></script>
   <script src="js/options.js" defer></script>
   <script src="js/main.js" defer></script>
-
-  <script src="js/register-sw.js" defer></script>
 </head>
 
 <body>
@@ -90,7 +89,7 @@
       <div class="tabs">
         <div class="tab active" data-tab-id="newtab">
           <div class="tab-favicon-placeholder">
-            <img src="images/logo.png" alt="PletzelGo Logo" class="tab-logo">
+            <img src="images/logo.png" alt="Glint Logo" class="tab-logo">
           </div>
           <span class="tab-title">New Tab</span>
           <span class="tab-close"><i class="fas fa-times"></i></span>
@@ -117,6 +116,23 @@
 
       <div class="address-bar-container">
         <span class="address-bar-lock"><i class="fas fa-lock"></i></span>
+        <button id="internal-page-identity" class="internal-page-identity" type="button"
+          aria-label="Glint internal page" title="Glint internal page"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="internal-page-identity-popover"
+          aria-hidden="true" tabindex="-1" disabled>
+          <img src="/images/logo.png" alt="">
+          <span>Glint</span>
+        </button>
+        <div id="internal-page-identity-popover" class="internal-page-identity-popover"
+          role="dialog" aria-label="Glint internal page information" aria-hidden="true">
+          <span class="internal-page-identity-popover-message">You're viewing a built-in Glint page</span>
+          <button class="internal-page-identity-popover-close" type="button"
+            aria-label="Close Glint page information">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m6 6 12 12M18 6 6 18"></path>
+            </svg>
+          </button>
+        </div>
         <input type="text" class="address-bar-input" placeholder="Search or enter a URL">
       </div>
 
@@ -132,7 +148,7 @@
         <div class="new-tab-container">
           <div class="hero-section">
             <div class="logo-container">
-              <img src="images/logo.png" alt="PletzelGo Logo" class="main-logo">
+              <img src="images/logo.png" alt="Glint Logo" class="main-logo">
             </div>
 
             <div class="search-container">
@@ -154,6 +170,7 @@
         </div>
       </div>
 
+      <div id="internal-page" class="internal-page" hidden></div>
       <div id="proxy-frames-container"></div>
     </div>
   </div>
@@ -162,6 +179,13 @@
     <div class="menu-item" id="tab-cloak-btn">
       Tab Cloak
     </div>
+
+    <div class="menu-divider"></div>
+
+    <button class="menu-item settings-menu-item" id="settings-menu-btn" type="button">
+      <i class="fas fa-cog" aria-hidden="true"></i>
+      <span>Settings</span>
+    </button>
 
     <div class="menu-divider"></div>
 
@@ -181,6 +205,18 @@
     <div class="menu-item search-option" data-engine="yahoo">
       <input type="radio" id="dropdown-yahoo" name="dropdown-search-engine" value="yahoo">
       <label for="dropdown-yahoo">Yahoo</label>
+    </div>
+    <div class="menu-item search-option" data-engine="brave">
+      <input type="radio" id="dropdown-brave" name="dropdown-search-engine" value="brave">
+      <label for="dropdown-brave">Brave Search</label>
+    </div>
+    <div class="menu-item search-option" data-engine="startpage">
+      <input type="radio" id="dropdown-startpage" name="dropdown-search-engine" value="startpage">
+      <label for="dropdown-startpage">Startpage</label>
+    </div>
+    <div class="menu-item search-option" data-engine="ecosia">
+      <input type="radio" id="dropdown-ecosia" name="dropdown-search-engine" value="ecosia">
+      <label for="dropdown-ecosia">Ecosia</label>
     </div>
   </div>
 

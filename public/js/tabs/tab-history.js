@@ -24,6 +24,8 @@ function addToHistory(tabId, url) {
     history.shift();
     history.historyIndex--;
   }
+
+  window.updateNavigationButtons?.();
 }
 
 function getPreviousUrl(tabId) {
@@ -45,6 +47,7 @@ function moveHistoryBack(tabId) {
     return false;
   }
   tabHistory[tabId].historyIndex--;
+  window.updateNavigationButtons?.();
   return true;
 }
 
@@ -53,6 +56,7 @@ function moveHistoryForward(tabId) {
     return false;
   }
   tabHistory[tabId].historyIndex++;
+  window.updateNavigationButtons?.();
   return true;
 }
 

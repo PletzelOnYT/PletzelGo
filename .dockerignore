@@ -6,7 +6,24 @@ Dockerfile
 .prettierignore
 .prettierrc.json
 .replit
-LICENSE
 README.md
 replit.nix
 .github/
+
+# Keep local dependencies, credentials and build artifacts out of images
+node_modules
+.git
+.env
+.env.*
+.aws
+.ssh
+.gnupg
+*.pem
+*.key
+*.log
+.cache
+.npm
+.pnpm-store
+.vscode
+public/licenses.json
+public/runtime-metadata.json

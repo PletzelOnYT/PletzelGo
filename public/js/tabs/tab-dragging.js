@@ -1,314 +1,335 @@
-let dragState = {
-  isDragging: false,
-  draggedTab: null,
-  draggedTabId: null,
-  startX: 0,
-  currentX: 0,
-  originalIndex: -1,
-  currentIndex: -1,
-  tabs: [],
-  originalRects: []
-};
+const TAB_DRAG_THRESHOLD = 5;
+const TAB_REORDER_HYSTERESIS = 1;
+const TAB_ANIMATION_DURATION = 150;
 
-function handleTabMouseDown(e) {
-  if (e.target.closest('.tab-close')) return;
+let dragState = null;
+const repositionAnimations = new Map();
+let repositionAnimationFrame = 0;
 
-  const tab = e.target.closest('.tab');
-  if (!tab) return;
-
-  const tabId = tab.getAttribute('data-tab-id');
-  const activeTabId = window.activeTabId || 'newtab';
-
-  if (tabId !== activeTabId) {
-    window.setActiveTab(tabId);
-  }
-
-  dragState.isDragging = false;
-  dragState.draggedTab = tab;
-  dragState.draggedTabId = tabId;
-  dragState.startX = e.clientX;
-  dragState.currentX = e.clientX;
-
-  const tabsContainer = document.querySelector(".tabs");
-  dragState.tabs = Array.from(tabsContainer.querySelectorAll(".tab"));
-  dragState.originalIndex = dragState.tabs.indexOf(tab);
-  dragState.currentIndex = dragState.originalIndex;
-
-  document.addEventListener("mousemove", handleTabMouseMove);
-  document.addEventListener("mouseup", handleTabMouseUp);
-
-  e.preventDefault();
+function getLiveTabs(tabsContainer) {
+  return Array.from(tabsContainer.children).filter(
+    (element) => element.classList.contains('tab') && !element.classList.contains('closing')
+  );
 }
 
-function handleTabMouseMove(e) {
-  if (!dragState.draggedTab) return;
-
-  dragState.currentX = e.clientX;
-  const deltaX = dragState.currentX - dragState.startX;
-
-  if (!dragState.isDragging && Math.abs(deltaX) > 5) {
-    dragState.isDragging = true;
-    dragState.draggedTab.classList.add('dragging');
-    dragState.draggedTab.style.zIndex = '1000';
-    document.body.classList.add('dragging');
-
-    const tabsContainer = document.querySelector('.tabs');
-    dragState.originalRects = dragState.tabs.map(tab => {
-      const rect = tab.getBoundingClientRect();
-      return {
-        left: rect.left,
-        width: rect.width,
-        center: rect.left + rect.width / 2
-      };
-    });
-  }
-
-  if (!dragState.isDragging) return;
-
-  const draggedOriginalCenter = dragState.originalRects[dragState.originalIndex].center;
-  const draggedCurrentCenter = draggedOriginalCenter + deltaX;
-
-  let newIndex = dragState.currentIndex;
-
-  const tabsContainer = document.querySelector('.tabs');
-  const newTabButton = document.querySelector('.new-tab-btn');
-  const newTabButtonRect = newTabButton ? newTabButton.getBoundingClientRect() : null;
-  const newTabButtonLeft = newTabButtonRect ? newTabButtonRect.left : Infinity;
-
-  const tabPositions = dragState.tabs.map((tab, index) => {
-    if (index === dragState.originalIndex) {
-      return { index, center: draggedCurrentCenter, isDragged: true };
-    }
-
-    let tabCurrentCenter = dragState.originalRects[index].center;
-    const currentTransform = tab.style.transform;
-    if (currentTransform) {
-      const match = currentTransform.match(/translateX\((-?\d+(?:\.\d+)?)px\)/);
-      if (match) tabCurrentCenter += parseFloat(match[1]);
-    }
-
-    return { index, center: tabCurrentCenter, isDragged: false };
-  });
-
-  tabPositions.sort((a, b) => a.center - b.center);
-
-  const draggedPos = tabPositions.find(p => p.isDragged);
-  if (draggedPos) {
-    newIndex = tabPositions.indexOf(draggedPos);
-  }
-
-  const draggedTabRect = dragState.originalRects[dragState.originalIndex];
-  const draggedTabRightEdge = draggedTabRect.left + draggedTabRect.width + deltaX;
-
-  if (newTabButtonRect && draggedTabRightEdge >= newTabButtonLeft) {
-    newIndex = dragState.tabs.length - 1;
-  }
-
-  if (newIndex !== dragState.currentIndex) {
-    const draggedWidth = dragState.originalRects[dragState.originalIndex].width;
-
-    dragState.tabs.forEach(tab => {
-      if (tab !== dragState.draggedTab) {
-        tab.style.transform = "";
-      }
-    });
-
-    dragState.tabs.forEach((tab, index) => {
-      if (tab === dragState.draggedTab) return;
-
-      let offset = 0;
-      if (dragState.originalIndex < newIndex) {
-        if (index > dragState.originalIndex && index <= newIndex) {
-          offset = -draggedWidth;
-        }
-      } else if (dragState.originalIndex > newIndex) {
-        if (index >= newIndex && index < dragState.originalIndex) {
-          offset = draggedWidth;
-        }
-      }
-
-      if (offset !== 0) {
-        tab.style.transform = `translateX(${offset}px)`;
-        tab.style.transition = 'transform 0.2s ease';
-      }
-    });
-
-    dragState.currentIndex = newIndex;
-  }
-
-  let finalDeltaX = deltaX;
-  if (newTabButtonRect) {
-    const draggedTabRect = dragState.originalRects[dragState.originalIndex];
-    const draggedTabRightEdge = draggedTabRect.left + draggedTabRect.width + deltaX;
-
-    if (draggedTabRightEdge >= newTabButtonLeft) {
-      const maxDeltaX = newTabButtonLeft - (draggedTabRect.left + draggedTabRect.width) - 5;
-      finalDeltaX = Math.min(deltaX, maxDeltaX);
-    }
-  }
-
-  const isActive = dragState.draggedTab.classList.contains('active');
-  if (isActive) {
-    dragState.draggedTab.style.transform = `translateX(${finalDeltaX}px) translateY(1px)`;
-  } else {
-    dragState.draggedTab.style.transform = `translateX(${finalDeltaX}px)`;
-  }
-  dragState.draggedTab.style.transition = 'none';
+function getRepositionableElements(tabsContainer) {
+  return Array.from(tabsContainer.children).filter((element) => (
+    (element.classList.contains('tab') && !element.classList.contains('closing')) ||
+    element.classList.contains('tab-divider')
+  ));
 }
 
-function handleTabMouseUp(e) {
-  if (!dragState.draggedTab) {
-    document.removeEventListener('mousemove', handleTabMouseMove);
-    document.removeEventListener('mouseup', handleTabMouseUp);
+function getLayoutLeft(element, tabsContainer) {
+  return tabsContainer.getBoundingClientRect().left + element.offsetLeft - tabsContainer.scrollLeft;
+}
+
+function getAnimationProgress(animation, now) {
+  const progress = Math.min(1, Math.max(0, (now - animation.startTime) / TAB_ANIMATION_DURATION));
+  return 1 - (1 - progress) ** 2;
+}
+
+function getAnimatedLeft(animation, now) {
+  const progress = getAnimationProgress(animation, now);
+  return animation.fromLeft + (animation.toLeft - animation.fromLeft) * progress;
+}
+
+function getVisualLeft(element, tabsContainer, now) {
+  const animation = repositionAnimations.get(element);
+  if (!animation) return element.getBoundingClientRect().left;
+
+  const currentLeft = getAnimatedLeft(animation, now);
+  const layoutLeft = getLayoutLeft(element, tabsContainer);
+  if (Math.abs(layoutLeft - animation.toLeft) > 0.5) {
+    animation.fromLeft = currentLeft;
+    animation.toLeft = layoutLeft;
+    animation.startTime = now;
+  }
+  return currentLeft;
+}
+
+function finishRepositionAnimation(element, animation) {
+  if (repositionAnimations.get(element) !== animation) return;
+
+  repositionAnimations.delete(element);
+  element.style.translate = '';
+  element.style.willChange = '';
+  if (animation.isSettling) element.style.zIndex = '';
+}
+
+function cancelRepositionAnimation(element, resetPosition = true) {
+  const animation = repositionAnimations.get(element);
+  if (animation) repositionAnimations.delete(element);
+  if (resetPosition) element.style.translate = '';
+  element.style.willChange = '';
+  if (animation?.isSettling) element.style.zIndex = '';
+}
+
+function updateRepositionAnimations(now) {
+  repositionAnimationFrame = 0;
+
+  for (const [element, animation] of repositionAnimations) {
+    if (!element.isConnected ||
+        element.parentElement !== animation.tabsContainer ||
+        element.classList.contains('closing')) {
+      finishRepositionAnimation(element, animation);
+      continue;
+    }
+
+    const layoutLeft = getLayoutLeft(element, animation.tabsContainer);
+    if (Math.abs(layoutLeft - animation.toLeft) > 0.5) {
+      animation.fromLeft = getAnimatedLeft(animation, now);
+      animation.toLeft = layoutLeft;
+      animation.startTime = now;
+    }
+
+    if (now - animation.startTime >= TAB_ANIMATION_DURATION) {
+      finishRepositionAnimation(element, animation);
+      continue;
+    }
+
+    const visualLeft = getAnimatedLeft(animation, now);
+    element.style.translate = `${visualLeft - layoutLeft}px 0px`;
+  }
+
+  if (repositionAnimations.size > 0) {
+    repositionAnimationFrame = requestAnimationFrame(updateRepositionAnimations);
+  }
+}
+
+function scheduleRepositionAnimations() {
+  if (!repositionAnimationFrame && repositionAnimations.size > 0) {
+    repositionAnimationFrame = requestAnimationFrame(updateRepositionAnimations);
+  }
+}
+
+function animateElementToPosition(element, tabsContainer, fromLeft, toLeft, now, isSettling = false) {
+  const activeAnimation = repositionAnimations.get(element);
+  if (activeAnimation &&
+      activeAnimation.tabsContainer === tabsContainer &&
+      Math.abs(activeAnimation.toLeft - toLeft) <= 0.5) {
     return;
   }
 
-  const wasDragging = dragState.isDragging;
-  const draggedTab = dragState.draggedTab;
-  const tabsToAnimate = [...dragState.tabs];
-  const originalIndex = dragState.originalIndex;
-  const newIndex = dragState.currentIndex;
+  cancelRepositionAnimation(element, false);
 
-  if (wasDragging) {
-    const tabsContainer = document.querySelector('.tabs');
-    const newTabButton = document.querySelector('.new-tab-btn');
-    const isActive = draggedTab.classList.contains('active');
-
-    draggedTab.classList.remove('dragging');
-    draggedTab.style.zIndex = '';
-
-    if (newIndex !== originalIndex) {
-      const currentPositions = new Map();
-      tabsToAnimate.forEach(tab => {
-        const rect = tab.getBoundingClientRect();
-        currentPositions.set(tab, rect.left);
-      });
-
-      const allTabs = Array.from(tabsContainer.querySelectorAll('.tab'));
-      const tabsWithoutDragged = allTabs.filter(t => t !== draggedTab);
-
-      if (newIndex >= tabsWithoutDragged.length) {
-        tabsContainer.insertBefore(draggedTab, newTabButton);
-      } else {
-        const targetTab = tabsWithoutDragged[newIndex];
-        tabsContainer.insertBefore(draggedTab, targetTab);
-      }
-
-      window.updateTabDividers();
-
-      tabsToAnimate.forEach(tab => {
-        tab.style.transition = 'none';
-        tab.style.willChange = 'transform';
-      });
-
-      requestAnimationFrame(() => {
-        tabsToAnimate.forEach(tab => {
-          tab.style.transform = '';
-        });
-
-        const finalPositions = new Map();
-        tabsToAnimate.forEach(tab => {
-          const rect = tab.getBoundingClientRect();
-          finalPositions.set(tab, rect.left);
-        });
-
-        tabsToAnimate.forEach(tab => {
-          const currentPos = currentPositions.get(tab);
-          const finalPos = finalPositions.get(tab);
-
-          if (currentPos !== undefined && finalPos !== undefined) {
-            const offset = currentPos - finalPos;
-            if (Math.abs(offset) > 0.5) {
-              if (tab.classList.contains('active')) {
-                tab.style.transform = `translateX(${offset}px) translateY(1px)`;
-              } else {
-                tab.style.transform = `translateX(${offset}px)`;
-              }
-            }
-          }
-        });
-
-        requestAnimationFrame(() => {
-          tabsToAnimate.forEach(tab => {
-            tab.style.transition = 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)';
-            if (tab.classList.contains('active')) {
-              tab.style.transform = 'translateY(1px)';
-            } else {
-              tab.style.transform = '';
-            }
-          });
-
-          setTimeout(() => {
-            tabsToAnimate.forEach(tab => {
-              tab.style.transition = '';
-              tab.style.willChange = '';
-            });
-            document.body.classList.remove('dragging');
-            window.updateTabDividers();
-            window.saveTabsToStorage();
-          }, 250);
-        });
-      });
-    } else {
-      const tabsWithTransforms = [];
-      tabsToAnimate.forEach(tab => {
-        if (tab !== draggedTab) {
-          const tabTransform = tab.style.transform;
-          const tabMatch = tabTransform.match(/translateX\((-?\d+(?:\.\d+)?)px\)/);
-          if (tabMatch) {
-            tabsWithTransforms.push({
-              tab: tab,
-              translateX: parseFloat(tabMatch[1])
-            });
-          }
-        }
-      });
-
-      draggedTab.style.transition = 'transform 0.2s ease';
-      tabsWithTransforms.forEach(({ tab }) => {
-        tab.style.transition = 'transform 0.2s ease';
-      });
-
-      if (isActive) {
-        draggedTab.style.transform = 'translateY(1px)';
-      } else {
-        draggedTab.style.transform = '';
-      }
-
-      tabsWithTransforms.forEach(({ tab }) => {
-        if (tab.classList.contains('active')) {
-          tab.style.transform = 'translateY(1px)';
-        } else {
-          tab.style.transform = '';
-        }
-      });
-
-      setTimeout(() => {
-        draggedTab.style.transition = '';
-        tabsWithTransforms.forEach(({ tab }) => {
-          tab.style.transition = '';
-        });
-        document.body.classList.remove('dragging');
-        window.updateTabDividers();
-      }, 200);
-    }
-  } else {
-    document.body.classList.remove('dragging');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+  if (reducedMotion || !Number.isFinite(fromLeft) || Math.abs(fromLeft - toLeft) <= 0.5) {
+    element.style.translate = '';
+    element.style.willChange = '';
+    if (isSettling) element.style.zIndex = '';
+    return;
   }
-  dragState = {
-    isDragging: false,
-    draggedTab: null,
-    draggedTabId: null,
-    startX: 0,
-    currentX: 0,
-    originalIndex: -1,
-    currentIndex: -1,
-    tabs: [],
-    originalRects: []
-  };
 
-  document.removeEventListener('mousemove', handleTabMouseMove);
-  document.removeEventListener('mouseup', handleTabMouseUp);
+  const animation = {
+    fromLeft,
+    toLeft,
+    startTime: now,
+    tabsContainer,
+    isSettling
+  };
+  repositionAnimations.set(element, animation);
+  element.style.willChange = 'translate';
+  element.style.translate = `${fromLeft - getLayoutLeft(element, tabsContainer)}px 0px`;
+  scheduleRepositionAnimations();
 }
 
-window.handleTabMouseDown = handleTabMouseDown;
+function setDraggedTabPosition(state, clientX) {
+  const desiredLeft = clientX - state.grabOffsetX;
+  const tabLayoutLeft = getLayoutLeft(state.draggedTab, state.tabsContainer);
+  state.draggedTab.style.translate = `${desiredLeft - tabLayoutLeft}px 0px`;
+}
+
+function animateReorderedElements(state, visualPositions) {
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+  const elements = getRepositionableElements(state.tabsContainer)
+    .filter((element) => element !== state.draggedTab);
+  const now = performance.now();
+
+  for (const [element, animation] of repositionAnimations) {
+    if (animation.tabsContainer === state.tabsContainer &&
+        (!element.isConnected ||
+         element.parentElement !== state.tabsContainer ||
+         element.classList.contains('closing'))) {
+      finishRepositionAnimation(element, animation);
+    }
+  }
+
+  elements.forEach((element) => {
+    const visualLeft = visualPositions.get(element);
+    if (!Number.isFinite(visualLeft)) {
+      cancelRepositionAnimation(element);
+      return;
+    }
+
+    const layoutLeft = getLayoutLeft(element, state.tabsContainer);
+    if (reducedMotion) {
+      cancelRepositionAnimation(element);
+      return;
+    }
+    animateElementToPosition(element, state.tabsContainer, visualLeft, layoutLeft, now);
+  });
+}
+
+function moveDraggedTabToIndex(state, targetIndex) {
+  if (targetIndex === state.currentIndex) return;
+
+  const now = performance.now();
+  const visualPositions = new Map(
+    getRepositionableElements(state.tabsContainer)
+      .filter((element) => element !== state.draggedTab)
+      .map((element) => [element, getVisualLeft(element, state.tabsContainer, now)])
+  );
+  const targetTab = state.tabs[targetIndex];
+
+  if (targetIndex > state.currentIndex) {
+    state.tabsContainer.insertBefore(state.draggedTab, targetTab.nextElementSibling);
+  } else {
+    state.tabsContainer.insertBefore(state.draggedTab, targetTab);
+  }
+
+  state.tabs.splice(state.currentIndex, 1);
+  state.tabs.splice(targetIndex, 0, state.draggedTab);
+  state.currentIndex = targetIndex;
+
+  window.updateTabDividers();
+  animateReorderedElements(state, visualPositions);
+}
+
+function findTargetIndex(state, draggedCenter, draggedWidth, direction) {
+  let targetIndex = state.currentIndex;
+
+  if (direction > 0) {
+    while (targetIndex < state.tabs.length - 1) {
+      const neighbor = state.tabs[targetIndex + 1];
+      const midpoint = getLayoutLeft(neighbor, state.tabsContainer) + neighbor.offsetWidth / 2;
+      const naturalThreshold = midpoint - draggedWidth / 2 + TAB_REORDER_HYSTERESIS;
+      const threshold = state.reorderLock?.direction === 'left' &&
+          state.reorderLock.neighbor === neighbor
+        ? state.reorderLock.threshold + TAB_REORDER_HYSTERESIS
+        : naturalThreshold;
+      if (draggedCenter <= threshold) break;
+      targetIndex += 1;
+      state.reorderLock = { neighbor, direction: 'right', threshold };
+    }
+  } else if (direction < 0) {
+    while (targetIndex > 0) {
+      const neighbor = state.tabs[targetIndex - 1];
+      const midpoint = getLayoutLeft(neighbor, state.tabsContainer) + neighbor.offsetWidth / 2;
+      const naturalThreshold = midpoint + draggedWidth / 2 - TAB_REORDER_HYSTERESIS;
+      const threshold = state.reorderLock?.direction === 'right' &&
+          state.reorderLock.neighbor === neighbor
+        ? state.reorderLock.threshold - TAB_REORDER_HYSTERESIS
+        : naturalThreshold;
+      if (draggedCenter >= threshold) break;
+      targetIndex -= 1;
+      state.reorderLock = { neighbor, direction: 'left', threshold };
+    }
+  }
+
+  return targetIndex;
+}
+
+function handleTabPointerDown(event) {
+  if ((event.pointerType === 'mouse' && event.button !== 0) || event.target.closest('.tab-close')) return;
+
+  const tab = event.target.closest('.tab');
+  if (!tab || tab.classList.contains('closing')) return;
+
+  const tabId = tab.dataset.tabId;
+  if (tabId !== (window.activeTabId || 'newtab')) {
+    window.setActiveTab(tabId);
+  }
+
+  const tabsContainer = tab.parentElement;
+  const tabs = getLiveTabs(tabsContainer);
+  const tabRect = tab.getBoundingClientRect();
+  dragState = {
+    pointerId: event.pointerId,
+    isDragging: false,
+    draggedTab: tab,
+    draggedTabId: tabId,
+    tabsContainer,
+    tabs,
+    startX: event.clientX,
+    currentX: event.clientX,
+    grabOffsetX: event.clientX - tabRect.left,
+    currentIndex: tabs.indexOf(tab),
+    reorderLock: null
+  };
+
+  document.addEventListener('pointermove', handleTabPointerMove, { passive: false });
+  document.addEventListener('pointerup', handleTabPointerUp);
+  document.addEventListener('pointercancel', handleTabPointerUp);
+  window.addEventListener('blur', handleTabPointerUp);
+  event.preventDefault();
+}
+
+function handleTabPointerMove(event) {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+  const state = dragState;
+  const previousX = state.currentX;
+  state.currentX = event.clientX;
+  const direction = Math.sign(state.currentX - previousX);
+
+  if (!state.isDragging && Math.abs(state.currentX - state.startX) > TAB_DRAG_THRESHOLD) {
+    state.isDragging = true;
+    cancelRepositionAnimation(state.draggedTab);
+    state.draggedTab.classList.add('dragging');
+    state.draggedTab.style.willChange = 'translate';
+    document.body.classList.add('dragging');
+    try {
+      state.draggedTab.setPointerCapture(event.pointerId);
+    } catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+    }
+  }
+
+  if (!state.isDragging) return;
+
+  setDraggedTabPosition(state, state.currentX);
+  const draggedWidth = state.draggedTab.offsetWidth;
+  const draggedCenter = state.currentX - state.grabOffsetX + draggedWidth / 2;
+  const targetIndex = findTargetIndex(state, draggedCenter, draggedWidth, direction);
+  moveDraggedTabToIndex(state, targetIndex);
+  setDraggedTabPosition(state, state.currentX);
+  event.preventDefault();
+}
+
+function settleDraggedTab(state, reducedMotion) {
+  const tab = state.draggedTab;
+  const fromLeft = tab.getBoundingClientRect().left;
+  const toLeft = getLayoutLeft(tab, state.tabsContainer);
+  tab.classList.remove('dragging');
+  tab.style.zIndex = '1000';
+
+  if (reducedMotion) {
+    cancelRepositionAnimation(tab);
+    tab.style.zIndex = '';
+    tab.style.willChange = '';
+    return;
+  }
+
+  animateElementToPosition(tab, state.tabsContainer, fromLeft, toLeft, performance.now(), true);
+}
+
+function handleTabPointerUp(event) {
+  if (!dragState || (event.pointerId !== undefined && event.pointerId !== dragState.pointerId)) return;
+
+  const state = dragState;
+  dragState = null;
+  document.removeEventListener('pointermove', handleTabPointerMove);
+  document.removeEventListener('pointerup', handleTabPointerUp);
+  document.removeEventListener('pointercancel', handleTabPointerUp);
+  window.removeEventListener('blur', handleTabPointerUp);
+  document.body.classList.remove('dragging');
+
+  if (!state.isDragging) return;
+
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+  settleDraggedTab(state, reducedMotion);
+  window.updateTabDividers();
+  window.saveTabsToStorage(true);
+}
+
+window.handleTabPointerDown = handleTabPointerDown;

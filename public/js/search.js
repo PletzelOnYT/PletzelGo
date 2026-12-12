@@ -5,30 +5,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function processSearch(searchTerm) {
     if (!searchTerm) return;
 
-    const settings = window.pletzelgoSettings || {};
-    const currentEngine = settings.searchEngine || 'google';
-    const searchEngines = settings.searchEngines || {
-      google: 'https://www.google.com/search?q=%s',
-      blank: 'about:blank'
-    };
+    const searchUrl = window.glintSearchEngines?.resolveUrl(
+      searchTerm,
+      window.glintSettings?.searchEngine
+    );
+    if (!searchUrl) return;
 
-    let searchUrl;
-
-    if (searchTerm.includes('.') && !searchTerm.includes(' ')) {
-      if (!searchTerm.startsWith('http://') && !searchTerm.startsWith('https://')) {
-        searchTerm = 'https://' + searchTerm;
-      }
-      searchUrl = searchTerm;
-    }
-    else if (currentEngine === 'blank') {
-      searchUrl = 'about:blank';
-    }
-    else {
-      const engineUrl = searchEngines[currentEngine] || searchEngines.google;
-      searchUrl = engineUrl.replace('%s', encodeURIComponent(searchTerm));
-    }
-
-    window.dispatchEvent(new CustomEvent('pletzelgo:search', {
+    window.dispatchEvent(new CustomEvent('glint:search', {
       detail: { searchTerm: searchTerm, searchUrl: searchUrl }
     }));
   }
@@ -60,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mainSearchInput.classList.remove('focused');
   });
 
-  window.addEventListener('pletzelgo:settings-updated', () => {
+  window.addEventListener('glint:settings-updated', () => {
     // settings updated
   });
 });

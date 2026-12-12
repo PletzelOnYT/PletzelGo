@@ -15,8 +15,17 @@ function saveTabsToStorage(immediate = false) {
     
     try {
       const tabsData = {};
-      
-      for (const [tabId, tabData] of Object.entries(tabs)) {
+      const domTabIds = Array.from(
+        document.querySelectorAll('.tabs > .tab:not(.closing)')
+      ).map((tab) => tab.dataset.tabId);
+      const domTabIdSet = new Set(domTabIds);
+      const orderedTabIds = [
+        ...domTabIds.filter((tabId) => tabs[tabId]),
+        ...Object.keys(tabs).filter((tabId) => !domTabIdSet.has(tabId))
+      ];
+
+      for (const tabId of orderedTabIds) {
+        const tabData = tabs[tabId];
         if (tabId === 'newtab' && !tabData.url) continue;
         
         const originalUrl = window.getOriginalUrl?.(tabData.url || '') || tabData.url || '';
@@ -30,9 +39,9 @@ function saveTabsToStorage(immediate = false) {
       }
       
       const saveData = JSON.stringify(tabsData);
-      localStorage.setItem('pletzelgo_tabs', saveData);
-      localStorage.setItem('pletzelgo_activeTabId', activeTabId);
-      localStorage.setItem('pletzelgo_tabCounter', String(tabCounter));
+      localStorage.setItem('glint_tabs', saveData);
+      localStorage.setItem('glint_activeTabId', activeTabId);
+      localStorage.setItem('glint_tabCounter', String(tabCounter));
       
     } catch (e) {
       console.error('save tabs error:', e);
@@ -59,9 +68,9 @@ function restoreTabsFromStorage(createTabElement, initializeTab, createProxyFram
   const tabsContainer = document.querySelector(".tabs");
 
   try {
-    const savedTabs = localStorage.getItem('pletzelgo_tabs');
-    const savedActiveTabId = localStorage.getItem('pletzelgo_activeTabId');
-    const savedTabCounter = localStorage.getItem('pletzelgo_tabCounter');
+    const savedTabs = localStorage.getItem('glint_tabs');
+    const savedActiveTabId = localStorage.getItem('glint_activeTabId');
+    const savedTabCounter = localStorage.getItem('glint_tabCounter');
 
     if (savedTabCounter) {
       window.tabCounter = parseInt(savedTabCounter, 10) || 1;
@@ -98,14 +107,25 @@ function restoreTabsFromStorage(createTabElement, initializeTab, createProxyFram
     }
 
     for (const [tabId, tabData] of Object.entries(tabsData)) {
-      tabs[tabId] = { ...tabData, isHistoryNavigation: false };
+      if (/^pletzelgo:\/\//i.test(tabData.url || '')) {
+        tabData.url = tabData.url.replace(/^pletzelgo:/i, 'glint:');
+      }
+      const isInternalPage = window.isInternalPageUrl?.(tabData.url);
+      if (isInternalPage) {
+        tabData.url = window.normalizeInternalPageUrl?.(tabData.url) || tabData.url;
+        tabData.title = tabData.title?.replace(/pletzelgo/gi, (brand) =>
+          /^[A-Z]/.test(brand) ? 'Glint' : 'glint'
+        ) || tabData.title;
+      }
+      tabs[tabId] = { ...tabData, isInternalPage, isHistoryNavigation: false };
 
       if (!window.tabHistory[tabId]) {
         window.tabHistory[tabId] = [];
         window.tabHistory[tabId].historyIndex = -1;
       }
 
-      if (tabData.url?.startsWith('http://') || tabData.url?.startsWith('https://')) {
+      if (tabData.url && (isInternalPage ||
+          tabData.url.startsWith('http://') || tabData.url.startsWith('https://'))) {
         window.addToHistory?.(tabId, tabData.url);
       }
 
@@ -113,7 +133,7 @@ function restoreTabsFromStorage(createTabElement, initializeTab, createProxyFram
       tabsContainer.insertBefore(newTabElement, document.querySelector('.new-tab-btn'));
       initializeTab(newTabElement);
 
-      createProxyFrame(tabId);
+      if (!isInternalPage) createProxyFrame(tabId);
 
       if (tabData.url && !tabData.isNewTab) {
         if (tabData.url.startsWith('http://') || tabData.url.startsWith('https://')) {

@@ -10,7 +10,7 @@ Try PletzelGo now: https://pletzelgoapp.org/
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js
+- Node.js 22.12 or newer
 - npm
 
 ### Installation
@@ -29,6 +29,11 @@ Try PletzelGo now: https://pletzelgoapp.org/
    ```bash
    npm start
    ```
+   The app listens on port 8081 by default.
+
+### Recovering a stale browser cache
+
+If the app cannot activate its service worker, it automatically clears Glint's cached assets and retries once. To run that recovery manually, open `/reset-cache` on the same app origin. It preserves saved tabs and settings.
 
 ## Connect
 

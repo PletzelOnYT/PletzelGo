@@ -21,6 +21,8 @@ yarn-error.log*
 dist/
 build/
 out/
+/public/licenses.json
+/public/runtime-metadata.json
 
 # Cache
 .cache/
@@ -44,3 +46,13 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+# Local credentials and tooling caches
+.env.*
+!.env.example
+.aws/
+.ssh/
+.gnupg/
+*.pem
+*.key
+.pnpm-store/

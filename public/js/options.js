@@ -3,18 +3,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const optionsDropdown = document.getElementById('options-dropdown');
   const searchEngineRadios = document.querySelectorAll('input[name="dropdown-search-engine"]');
   const tabCloakBtn = document.getElementById('tab-cloak-btn');
-
-  const searchEngines = {
-    google: 'https://www.google.com/search?q=%s',
-    bing: 'https://www.bing.com/search?q=%s',
-    duckduckgo: 'https://duckduckgo.com/?q=%s',
-    yahoo: 'https://search.yahoo.com/search?p=%s'
-  };
+  const settingsMenuBtn = document.getElementById('settings-menu-btn');
 
   let isDropdownOpen = false;
 
-  if (!localStorage.getItem('pletzelgo_search_engine')) {
-    localStorage.setItem('pletzelgo_search_engine', 'duckduckgo');
+  if (!localStorage.getItem('glint_search_engine')) {
+    localStorage.setItem('glint_search_engine', 'duckduckgo');
   }
 
   function toggleDropdown(event) {
@@ -44,12 +38,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function handleSearchEngineChange(event) {
     const selectedEngine = event.target.value;
-    localStorage.setItem('pletzelgo_search_engine', selectedEngine);
-    updateGlobalSettings();
+    window.glintSearchEngines?.setDefault(selectedEngine);
   }
 
   function loadSettings() {
-    const savedSearchEngine = localStorage.getItem('pletzelgo_search_engine') || 'duckduckgo';
+    const savedSearchEngine = localStorage.getItem('glint_search_engine') || 'duckduckgo';
 
     searchEngineRadios.forEach(radio => {
       radio.checked = false;
@@ -63,11 +56,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateGlobalSettings() {
-    window.pletzelgoSettings = window.pletzelgoSettings || {};
-    window.pletzelgoSettings.searchEngine = localStorage.getItem('pletzelgo_search_engine') || 'duckduckgo';
-    window.pletzelgoSettings.searchEngines = searchEngines;
+    const catalog = window.glintSearchEngines?.getCatalog() || [];
+    const selectedEngine = window.glintSearchEngines?.getDefaultId() || 'duckduckgo';
+    const selectedRadio = document.getElementById(`dropdown-${selectedEngine}`);
+    searchEngineRadios.forEach((radio) => {
+      radio.checked = radio === selectedRadio;
+    });
 
-    window.dispatchEvent(new CustomEvent('pletzelgo:settings-updated'));
+    window.glintSettings = window.glintSettings || {};
+    window.glintSettings.searchEngine = selectedEngine;
+    window.glintSettings.searchEngines = Object.fromEntries(
+      catalog.map((engine) => [engine.id, engine.searchUrl])
+    );
+
+    window.dispatchEvent(new CustomEvent('glint:settings-updated'));
   }
 
   function activateTabCloak() {
@@ -115,5 +117,17 @@ document.addEventListener('DOMContentLoaded', () => {
     tabCloakBtn.addEventListener('click', activateTabCloak);
   }
 
+  settingsMenuBtn?.addEventListener('click', () => {
+    closeDropdown();
+    window.navigateTo('glint://settings', window.activeTabId || 'newtab');
+  });
+
   loadSettings();
+  window.updateGlintSearchSettings = updateGlobalSettings;
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'glint_search_engine' ||
+        event.key === 'glint_custom_search_engines') {
+      updateGlobalSettings();
+    }
+  });
 });

@@ -1,51 +1,125 @@
-document.addEventListener("DOMContentLoaded", async () => {
-  await import("/scram/scramjet.all.js");
+function waitForServiceWorker(worker, registration) {
+  if (worker.state === 'activated') return Promise.resolve();
 
-  const { ScramjetController } = $scramjetLoadController();
-  const scramjet = new ScramjetController({
-    files: {
-      wasm: "/scram/scramjet.wasm.wasm",
-      all: "/scram/scramjet.all.js",
-      sync: "/scram/scramjet.sync.js"
-    },
-    prefix: "/scramjet/",
-    flags: {
-      rewriterLogs: false,
-      scramitize: false,
-      cleanErrors: true
-    },
-    siteFlags: {
-      "https://worker-playground.glitch.me/.*": {
-        serviceworkers: true
+  return new Promise((resolve, reject) => {
+    let activationRequested = false;
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timed out waiting for the service worker to activate'));
+    }, 15000);
+
+    const onStateChange = () => {
+      if (worker.state === 'activated') {
+        cleanup();
+        resolve();
+      } else if (worker.state === 'redundant') {
+        cleanup();
+        reject(new Error('The service worker became redundant before activation'));
+      } else if (worker.state === 'installed' &&
+          registration.waiting === worker && !activationRequested) {
+        activationRequested = true;
+        worker.postMessage({ type: 'glint:activate' });
       }
+    };
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener('statechange', onStateChange);
+      registration.removeEventListener('updatefound', onUpdateFound);
+    };
+
+    const onUpdateFound = () => {
+      registration.installing?.addEventListener('statechange', onStateChange);
+    };
+
+    worker.addEventListener('statechange', onStateChange);
+    registration.addEventListener('updatefound', onUpdateFound);
+    onStateChange();
+  });
+}
+
+function waitForServiceWorkerControl(registration) {
+  if (navigator.serviceWorker.controller === registration.active) {
+    return Promise.resolve(registration.active);
+  }
+
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error('The active service worker did not take control of this page'));
+    }, 15000);
+
+    const onControllerChange = () => {
+      const activeWorker = registration.active;
+      if (activeWorker && navigator.serviceWorker.controller === activeWorker) {
+        cleanup();
+        resolve(activeWorker);
+      }
+    };
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      registration.active?.removeEventListener('statechange', onControllerChange);
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    registration.active?.addEventListener('statechange', onControllerChange);
+    onControllerChange();
+    if (navigator.serviceWorker.controller !== registration.active) {
+      (registration.waiting || registration.active)?.postMessage({
+        type: registration.waiting ? 'glint:activate' : 'glint:claim-clients'
+      });
     }
   });
-  scramjet.init();
-  window.scramjet = scramjet;
+}
 
-  const tabsContainer = document.querySelector(".tabs");
-  const newTabButton = document.querySelector(".new-tab-btn");
-  const addressBarInput = document.querySelector(".address-bar-input");
-  const mainSearchInput = document.querySelector(".main-search-input");
-  const browserContent = document.querySelector(".browser-content");
-  const newTabPage = document.querySelector('.new-tab-page');
+async function registerSW() {
+  if (!('serviceWorker' in navigator)) {
+    throw new Error('Service workers are not supported by this browser');
+  }
 
-  const tabs = {};
-  let activeTabId = 'newtab';
-  let tabCounter = 1;
+  const registration = await navigator.serviceWorker.register('/sw.js', {
+    updateViaCache: 'none'
+  });
 
-  window.tabs = tabs;
-  window.activeTabId = activeTabId;
-  window.tabCounter = tabCounter;
+  try {
+    await registration.update();
+  } catch (error) {
+    if (!registration.active) throw error;
+    console.warn('Could not check for a service worker update:', error);
+  }
 
-  tabs['newtab'] = {
+  await navigator.serviceWorker.ready;
+  const installingWorker = registration.installing || registration.waiting;
+  if (installingWorker) await waitForServiceWorker(installingWorker, registration);
+
+  if (!registration.active) {
+    throw new Error('No active service worker is registered');
+  }
+  return waitForServiceWorkerControl(registration);
+}
+
+function getWispUrl() {
+  const savedWispUrl = localStorage.getItem('glint_wisp')?.trim();
+  return savedWispUrl || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/wisp/`;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const newTabButton = document.querySelector('.new-tab-btn');
+  const browserContent = document.querySelector('.browser-content');
+  const tabs = window.tabs = {};
+  window.activeTabId = 'newtab';
+  window.tabCounter = 1;
+  window.scramjetFrames = {};
+
+  tabs.newtab = {
     url: '',
     title: 'New Tab',
     favicon: '',
     isNewTab: true,
     isHistoryNavigation: false
   };
-
   window.initTabHistory('newtab');
 
   let proxyFramesContainer = document.getElementById('proxy-frames-container');
@@ -55,220 +129,136 @@ document.addEventListener("DOMContentLoaded", async () => {
     browserContent.appendChild(proxyFramesContainer);
   }
 
-  proxyFramesContainer.style.width = '100%';
-  proxyFramesContainer.style.height = '100%';
-  proxyFramesContainer.style.position = 'absolute';
-  proxyFramesContainer.style.top = '0';
-  proxyFramesContainer.style.left = '0';
-  proxyFramesContainer.style.pointerEvents = 'none';
-  proxyFramesContainer.style.zIndex = '1';
+  Object.assign(proxyFramesContainer.style, {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    pointerEvents: 'none',
+    zIndex: '1'
+  });
 
-  setTimeout(() => {
-    if (window.createProxyFrame && !document.getElementById('proxy-frame-newtab')) {
-      window.createProxyFrame('newtab', proxyFramesContainer);
-    }
-  }, 100);
-
-  const restoreTabsAfterInit = async () => {
-    await new Promise(resolve => setTimeout(resolve, 200));
-
+  const restoreTabs = () => {
     const result = window.restoreTabsFromStorage(
       window.createTabElement,
       window.initializeTab,
-      (tabId) => window.createProxyFrame(tabId, proxyFramesContainer)
+      (tabId) => {
+        if (window.scramjetController) {
+          return window.createProxyFrame(tabId, proxyFramesContainer);
+        }
+      }
     );
 
-    activeTabId = result.activeTabId || 'newtab';
-    window.activeTabId = activeTabId;
+    window.activeTabId = result.activeTabId || 'newtab';
 
-    if (!document.getElementById(`proxy-frame-${activeTabId}`)) {
-      window.createProxyFrame(activeTabId, proxyFramesContainer);
+    if (!window.isInternalPageUrl?.(tabs[window.activeTabId]?.url) &&
+        window.scramjetController &&
+        !document.getElementById(`proxy-frame-${window.activeTabId}`)) {
+      window.createProxyFrame(window.activeTabId, proxyFramesContainer);
     }
 
-    const prevSave = window.saveTabsToStorage;
-    window.saveTabsToStorage = () => { };
-    window.setActiveTab(activeTabId);
-    window.saveTabsToStorage = prevSave;
-
+    const saveTabs = window.saveTabsToStorage;
+    window.saveTabsToStorage = () => {};
+    window.setActiveTab(window.activeTabId);
+    window.saveTabsToStorage = saveTabs;
     window.updateTabDividers();
-
-    for (const [tabId, tabData] of Object.entries(tabs)) {
-      if (tabData.pendingUrl) {
-        const url = tabData.pendingUrl;
-        delete tabData.pendingUrl;
-
-        const originalUrl = window.getOriginalUrl(url);
-
-        setTimeout(() => {
-          const proxyFrame = document.getElementById(`proxy-frame-${tabId}`);
-          if (proxyFrame && window.scramjet && originalUrl) {
-            const attemptRestoreNavigation = () => {
-              if (!window.scramjet || !window.scramjet.encodeUrl) {
-                setTimeout(attemptRestoreNavigation, 100);
-                return;
-              }
-
-              try {
-                let urlToEncode = originalUrl;
-
-                if (urlToEncode.includes('/scramjet/') || urlToEncode.includes(location.origin + '/scramjet/')) {
-                  const decoded = window.getOriginalUrl(urlToEncode);
-                  if (decoded && (decoded.startsWith('http://') || decoded.startsWith('https://'))) {
-                    urlToEncode = decoded;
-                  }
-                }
-
-                proxyFrame.classList.add('loading');
-
-                if (tabId === activeTabId) {
-                  newTabPage.style.display = 'none';
-
-                  if (proxyFramesContainer) {
-                    proxyFramesContainer.classList.add('active');
-                    proxyFramesContainer.style.pointerEvents = 'auto';
-                    proxyFramesContainer.style.zIndex = '100';
-                  }
-
-                  if (browserContent) {
-                    browserContent.classList.add('frame-active');
-                  }
-
-                  document.querySelectorAll('.proxy-frame').forEach(frame => {
-                    const isActive = frame.id === `proxy-frame-${tabId}`;
-                    frame.style.display = isActive ? 'block' : 'none';
-
-                    if (isActive) {
-                      frame.classList.add('visible');
-                      frame.style.pointerEvents = 'auto';
-
-                      setTimeout(() => {
-                        try {
-                          frame.focus();
-                          if (frame.contentWindow) {
-                            frame.contentWindow.focus();
-                          }
-                        } catch (e) {
-                        }
-                      }, 50);
-                    } else {
-                      frame.classList.remove('visible');
-                    }
-                  });
-                }
-
-                const encodedUrl = window.scramjet.encodeUrl(urlToEncode);
-
-                tabs[tabId].url = originalUrl;
-                tabs[tabId].isHistoryNavigation = true;
-
-                proxyFrame.onload = () => {
-                  proxyFrame.classList.remove('loading');
-                  window.updateTabFavicon(tabId, proxyFrame);
-
-                  if (tabs[tabId]?.navigationMonitor) {
-                    clearInterval(tabs[tabId].navigationMonitor);
-                  }
-                  window.startIframeNavigationMonitor(proxyFrame, tabId);
-
-                  try {
-                    const frameWindow = proxyFrame.contentWindow;
-                    if (frameWindow) {
-                      const currentURL = frameWindow.location.href;
-                      window.updateAddressBar(currentURL, tabId);
-                      window.updateTabFaviconForUrl(tabId, currentURL);
-
-                      const actualOriginalUrl = window.getOriginalUrl(currentURL);
-                      if (tabs[tabId]) {
-                        tabs[tabId].url = actualOriginalUrl;
-                        tabs[tabId].isHistoryNavigation = false;
-                      }
-                    }
-                  } catch (e) {
-                  }
-                };
-
-                proxyFrame.onerror = () => {
-                  proxyFrame.classList.remove('loading');
-                  tabs[tabId].isHistoryNavigation = false;
-                  console.error('Error loading restored tab:', tabId);
-                };
-
-                proxyFrame.src = encodedUrl;
-              } catch (err) {
-                console.error('Error restoring tab navigation:', err);
-                proxyFrame.classList.remove('loading');
-                tabs[tabId].isHistoryNavigation = false;
-              }
-            };
-
-            attemptRestoreNavigation();
-          }
-        }, 200);
-      }
-    }
   };
 
-  async function registerSW() {
-    try {
-      if (!navigator.serviceWorker.controller) {
-        await navigator.serviceWorker.ready;
-      }
-      return true;
-    } catch (err) {
-      console.error('sw ready check failed:', err);
-      return false;
-    }
-  }
-
-  let baremuxConnection = null;
-  async function initBaremux() {
-    try {
-      baremuxConnection = new BareMux.BareMuxConnection('/baremux/worker.js');
-      let wispUrl = localStorage.getItem('pletzelgo_wisp') || (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/wisp/';
-
-      if (await baremuxConnection.getTransport() !== '/epoxy/index.mjs') {
-        await baremuxConnection.setTransport('/epoxy/index.mjs', [{ wisp: wispUrl }]);
-      }
-      return true;
-    } catch (err) {
-      console.error('baremux init failed:', err);
-      return false;
-    }
-  }
-
-  (async function initializeProxy() {
-    try {
-      const swRegistered = await registerSW();
-      const baremuxInitialized = await initBaremux();
-
-      if (!swRegistered || !baremuxInitialized) {
-        console.warn('proxy init incomplete');
-      }
-    } catch (err) {
-      console.error('proxy init error:', err);
-    }
-  })();
-
-  if (newTabButton) {
-    newTabButton.addEventListener('click', window.createNewTab);
-  }
-
+  if (newTabButton) newTabButton.addEventListener('click', window.createNewTab);
   document.querySelectorAll('.tab').forEach(window.initializeTab);
-
   window.initNavigationControls();
+  restoreTabs();
+  window.updateTabDividers();
 
-  window.addEventListener('pletzelgo:search', (e) => {
-    const { searchUrl } = e.detail;
-    const activeTabId = window.activeTabId || 'newtab';
-    if (window.handleSearch && searchUrl) {
-      window.handleSearch(searchUrl, activeTabId);
-    } else if (window.navigateTo && searchUrl) {
-      window.navigateTo(searchUrl, activeTabId);
-    }
+  window.addEventListener('glint:search', (event) => {
+    const searchUrl = event.detail?.searchUrl;
+    if (searchUrl) window.handleSearch(searchUrl, window.activeTabId || 'newtab');
   });
 
-  document.addEventListener('pletzelgo:settings-updated', initBaremux);
+  let currentWispUrl = getWispUrl();
+  const initializeProxy = async () => {
+    let EpoxyTransport;
+    let controller;
+    try {
+      if (!window.$scramjet || !window.$scramjetController?.Controller) {
+        throw new Error('Scramjet assets failed to load');
+      }
 
-  restoreTabsAfterInit();
-  window.updateTabDividers();
+      ({ default: EpoxyTransport } = await import('/epoxy/index.mjs'));
+      const serviceworker = await registerSW();
+      const transport = new EpoxyTransport({ wisp: getWispUrl() });
+      await transport.init();
+
+      controller = new window.$scramjetController.Controller({
+        serviceworker,
+        transport,
+        config: {
+          scramjetPath: '/scram/scramjet.js',
+          wasmPath: '/scram/scramjet.wasm'
+        },
+        scramjetConfig: {
+          flags: {
+            rewriterLogs: false,
+            scramitize: false,
+            cleanErrors: true
+          }
+        }
+      });
+      await controller.wait();
+    } catch (error) {
+      console.error('Proxy initialization failed:', error);
+      if (/Timed out waiting for the service worker to activate|The active service worker did not take control of this page/i.test(error.message)) {
+        const recoveryKey = 'glint_service_worker_recovery_attempted';
+        try {
+          if (sessionStorage.getItem(recoveryKey) !== 'true') {
+            sessionStorage.setItem(recoveryKey, 'true');
+            console.warn("Resetting Glint's stale service-worker cache once before retrying.");
+            window.location.replace('/reset-cache');
+          }
+        } catch (storageError) {
+          console.error('Could not record the service-worker recovery attempt:', storageError);
+        }
+      }
+      return;
+    }
+
+    try {
+      sessionStorage.removeItem('glint_service_worker_recovery_attempted');
+    } catch (error) {
+      console.error('Could not clear the service-worker recovery marker:', error);
+    }
+
+    window.scramjetController = controller;
+    for (const [tabId, tabData] of Object.entries(tabs)) {
+      if (!window.isInternalPageUrl?.(tabData.url) &&
+          !document.getElementById(`proxy-frame-${tabId}`)) {
+        window.createProxyFrame(tabId, proxyFramesContainer);
+      }
+    }
+
+    for (const [tabId, tabData] of Object.entries(tabs)) {
+      if (!tabData.pendingUrl) continue;
+
+      const url = tabData.pendingUrl;
+      delete tabData.pendingUrl;
+      requestAnimationFrame(() => window.navigateTo(url, tabId));
+    }
+
+    document.addEventListener('glint:settings-updated', async () => {
+      const wispUrl = getWispUrl();
+      if (wispUrl === currentWispUrl) return;
+
+      try {
+        const transport = new EpoxyTransport({ wisp: wispUrl });
+        await transport.init();
+        controller.setTransport(transport);
+        currentWispUrl = wispUrl;
+      } catch (error) {
+        console.error('Could not update the proxy transport:', error);
+      }
+    });
+  };
+
+  initializeProxy();
 });

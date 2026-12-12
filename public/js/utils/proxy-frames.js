@@ -1,4 +1,11 @@
 function createProxyFrame(tabId, container) {
+  const existingFrame = document.getElementById(`proxy-frame-${tabId}`);
+  if (existingFrame) return existingFrame;
+
+  if (!window.scramjetController) {
+    throw new Error('Scramjet controller is not ready');
+  }
+
   const frame = document.createElement('iframe');
   frame.id = `proxy-frame-${tabId}`;
   frame.className = 'proxy-frame';
@@ -10,6 +17,8 @@ function createProxyFrame(tabId, container) {
   frame.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
 
   container.appendChild(frame);
+  window.scramjetFrames ||= {};
+  window.scramjetFrames[tabId] = window.scramjetController.createFrame(frame);
   frame.classList.add('loading');
 
   const handleLoad = () => {
@@ -25,6 +34,7 @@ function createProxyFrame(tabId, container) {
 
         const tabs = window.tabs || {};
         if (tabs[tabId] && !tabs[tabId].isNewTab && frame.src) {
+          tabs[tabId].isHistoryNavigation = false;
           cleanupNavigationMonitor(tabId);
           window.startIframeNavigationMonitor(frame, tabId);
         }
@@ -74,7 +84,7 @@ function startIframeNavigationMonitor(iframe, tabId) {
           window.updateTabFaviconForUrl(tabId, currentURL);
 
           if (tabs[tabId]) {
-            const originalUrl = window.getOriginalUrl(currentURL);
+            const originalUrl = window.getOriginalUrl(currentURL, tabId);
             tabs[tabId].url = originalUrl;
 
             if (!tabs[tabId].isHistoryNavigation) {

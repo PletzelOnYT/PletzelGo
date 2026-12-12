@@ -1,102 +1,107 @@
-importScripts("/scram/scramjet.all.js");
+importScripts('/controller/controller.sw.js');
 
-const CACHE_VERSION = "pletzelgo-v3"; // bump so old cache (with reviews.css) is dropped
+const CACHE_VERSION = 'glint-v15';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
-const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const STATIC_ASSETS = [
-  "/",
-  "/index.html",
-  "/css/styles.css",
-  "/images/logo.png",
-  "/images/favicon.png",
-  "/js/main.js",
-  "/js/search.js",
-  "/js/proxy-config.js",
-  "/js/options.js",
-  "/js/register-sw.js",
-  "/js/utils/url-utils.js",
-  "/js/utils/favicon.js",
-  "/js/utils/proxy-frames.js",
-  "/js/tabs/tab-history.js",
-  "/js/tabs/tab-storage.js",
-  "/js/tabs/tab-dragging.js",
-  "/js/tabs/tab-management.js",
-  "/js/navigation/navigation.js",
-  "/scram/scramjet.all.js",
-  "/scram/scramjet.sync.js",
-  "/scram/scramjet.wasm",
+  '/',
+  '/index.html',
+  '/css/styles.css',
+  '/css/settings.css',
+  '/images/logo.png',
+  '/images/favicon.png',
+  '/images/search-engines/google.ico',
+  '/images/search-engines/bing.ico',
+  '/images/search-engines/duckduckgo.ico',
+  '/images/search-engines/yahoo.ico',
+  '/images/search-engines/brave.svg',
+  '/images/search-engines/startpage.png',
+  '/images/search-engines/ecosia.ico',
+  '/js/main.js',
+  '/js/settings/search-engines.js',
+  '/js/settings/settings.js',
+  '/js/search.js',
+  '/js/options.js',
+  '/js/utils/url-utils.js',
+  '/js/utils/favicon.js',
+  '/js/utils/proxy-frames.js',
+  '/js/tabs/tab-history.js',
+  '/js/tabs/tab-storage.js',
+  '/js/tabs/tab-dragging.js',
+  '/js/tabs/tab-management.js',
+  '/js/navigation/navigation.js',
+  '/scram/scramjet.js',
+  '/scram/scramjet.wasm',
+  '/controller/controller.api.js',
+  '/controller/controller.inject.js',
+  '/controller/controller.sw.js',
+  '/epoxy/index.mjs'
 ];
 
 const AD_DOMAINS = new Set([
-  "effectivegatecpm.com",
-  "weirdopt.com",
-  "wayfarerorthodox.com",
-  "preferencenail.com",
-  "kettledroopingcontinuation.com",
+  'effectivegatecpm.com',
+  'weirdopt.com',
+  'wayfarerorthodox.com',
+  'preferencenail.com',
+  'kettledroopingcontinuation.com'
 ]);
 
-if (navigator.userAgent.includes("Firefox")) {
-  Object.defineProperty(globalThis, "crossOriginIsolated", {
+if (navigator.userAgent.includes('Firefox')) {
+  Object.defineProperty(globalThis, 'crossOriginIsolated', {
     value: true,
-    writable: true,
+    writable: true
   });
 }
 
-const { ScramjetServiceWorker } = $scramjetLoadWorker();
-const scramjet = new ScramjetServiceWorker();
-
-let configPromise = scramjet.loadConfig().catch((e) => {
-  console.error("scramjet config load failed:", e);
-  return false;
-});
-
-self.addEventListener("install", (event) => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => {
-        return cache
-          .addAll(STATIC_ASSETS.filter((url) => !url.endsWith(".wasm")))
-          .catch((err) => {
-            console.warn("Some assets failed to cache:", err);
-          });
-      })
+    caches.open(STATIC_CACHE)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
       .then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener("activate", (event) => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
-      clients.claim(),
-      caches.keys().then((cacheNames) => {
-        return Promise.all(
-          cacheNames
-            .filter((name) => {
-              return (
-                name.startsWith("pletzelgo-") &&
-                name !== STATIC_CACHE &&
-                name !== RUNTIME_CACHE
-              );
-            })
-            .map((name) => caches.delete(name))
-        );
-      }),
+      self.clients.claim(),
+      caches.keys().then((cacheNames) => Promise.all(
+        cacheNames
+          .filter((name) => name !== STATIC_CACHE)
+          .map((name) => caches.delete(name))
+      ))
     ])
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'glint:activate') {
+    event.waitUntil(self.skipWaiting());
+  } else if (event.data?.type === 'glint:claim-clients') {
+    event.waitUntil(self.clients.claim());
+  }
+});
+
 function isStaticAsset(url) {
-  const pathname = url.pathname;
-  return (
-    pathname.match(/\.(css|js|png|jpg|jpeg|gif|ico|woff2?|ttf|svg)(\?.*)?$/i) ||
-    STATIC_ASSETS.some((asset) => pathname === asset || pathname.endsWith(asset))
-  );
+  return /\.(css|js|mjs|png|jpg|jpeg|gif|ico|woff2?|ttf|svg)$/i.test(url.pathname) ||
+    STATIC_ASSETS.includes(url.pathname);
 }
 
 async function handleRequest(event) {
   const url = new URL(event.request.url);
+
+  if (
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/images/search-engines/')
+  ) {
+    const cache = await caches.open(STATIC_CACHE);
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+
+    const response = await fetch(event.request);
+    if (response.ok) event.waitUntil(cache.put(event.request, response.clone()));
+    return response;
+  }
 
   if (
     AD_DOMAINS.has(url.hostname) ||
@@ -106,16 +111,16 @@ async function handleRequest(event) {
   }
 
   if (
-    event.request.url.includes("favicon.ico") ||
-    event.request.url.includes("apple-touch-icon") ||
-    event.request.destination === "favicon"
+    event.request.url.includes('favicon.ico') ||
+    event.request.url.includes('apple-touch-icon') ||
+    event.request.destination === 'favicon'
   ) {
     try {
-      if (scramjet.route?.(event)) {
-        const response = await scramjet.fetch(event);
+      if ($scramjetController.shouldRoute(event)) {
+        const response = await $scramjetController.route(event);
         if (
           response.ok &&
-          response.headers.get("content-type")?.startsWith("image/")
+          response.headers.get('content-type')?.startsWith('image/')
         ) {
           return response;
         }
@@ -124,82 +129,39 @@ async function handleRequest(event) {
       const directResponse = await fetch(event.request);
       if (
         directResponse.ok &&
-        directResponse.headers.get("content-type")?.startsWith("image/")
+        directResponse.headers.get('content-type')?.startsWith('image/')
       ) {
         return directResponse;
       }
-    } catch {}
+    } catch (error) {
+      console.warn('Favicon request failed:', error);
+    }
 
     return new Response(null, { status: 404 });
   }
 
-  if (url.pathname.startsWith("/scramjet/")) {
-    try {
-      await Promise.race([
-        configPromise,
-        new Promise((resolve) => setTimeout(resolve, 3000)),
-      ]);
-
-      if (scramjet?.fetch) {
-        return await scramjet.fetch(event);
-      }
-
-      return new Response("Scramjet proxy not available", {
-        status: 503,
-        headers: { "Content-Type": "text/plain" },
-      });
-    } catch (e) {
-      console.error("scramjet request error:", e);
-      return new Response("Proxy error: " + e.message, {
-        status: 500,
-        headers: { "Content-Type": "text/plain" },
-      });
-    }
+  if ($scramjetController.shouldRoute(event)) {
+    return $scramjetController.route(event);
   }
 
-  if (scramjet.route?.(event)) {
-    try {
-      return await scramjet.fetch(event);
-    } catch (e) {
-      console.error("scramjet fetch error:", e);
+  if (isStaticAsset(url) && event.request.method === 'GET') {
+    const cache = await caches.open(STATIC_CACHE);
+    const cached = await cache.match(event.request);
+
+    if (cached) {
+      return cached;
     }
-  }
 
-  if (isStaticAsset(url) && event.request.method === "GET") {
-    try {
-      const cache = await caches.open(STATIC_CACHE);
-      const cached = await cache.match(event.request);
-
-      if (cached) {
-        fetch(event.request)
-          .then((response) => {
-            if (response.ok) cache.put(event.request, response);
-          })
-          .catch(() => {});
-        return cached;
-      }
-
-      const response = await fetch(event.request);
-      if (response.ok) cache.put(event.request, response.clone());
-      return response;
-    } catch {}
+    const response = await fetch(event.request);
+    if (response.ok) {
+      event.waitUntil(cache.put(event.request, response.clone()));
+    }
+    return response;
   }
 
   return fetch(event.request);
 }
 
-self.addEventListener("fetch", (event) => {
+self.addEventListener('fetch', (event) => {
   event.respondWith(handleRequest(event));
-});
-
-self.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
-
-  if (event.data?.type === "CLEAR_CACHE") {
-    caches.keys().then((names) => {
-      names.forEach((name) => caches.delete(name));
-    });
-  }
 });

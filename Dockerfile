@@ -1,4 +1,4 @@
-FROM node:18-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
@@ -14,8 +14,11 @@ RUN pnpm install --frozen-lockfile
 # Copy source code
 COPY . .
 
+# Generate build and dependency license metadata from this image's installed packages.
+RUN pnpm run generate:about
+
 # Expose port
-EXPOSE 8080
+EXPOSE 8081
 
 # Start the application
 CMD ["pnpm", "start"]
