@@ -4,6 +4,20 @@
     {
       "releaseDate": "2026-12-12",
       "added": [],
+      "improvements": [
+        "The release helper now keeps the README's current version and build synchronized with release metadata."
+      ],
+      "bugFixes": [
+        "Settings content now scrolls independently while browser tabs, navigation controls, the Settings heading, and search bar remain stationary.",
+        "Settings sidebar navigation scrolls independently in shorter windows, with responsive viewport sizing and existing theme scrollbar styling."
+      ],
+      "version": "2.0.3",
+      "releaseChannel": "Development",
+      "updateType": "patch"
+    },
+    {
+      "releaseDate": "2026-12-12",
+      "added": [],
       "improvements": [],
       "bugFixes": [
         "Removed the unwanted divider above the project license notice on Open-source licenses."

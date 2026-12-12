@@ -24,7 +24,9 @@ After tests pass, classify the complete update and prepare a JSON notes file wit
 required. Run `npm run release:update -- patch /path/to/notes.json` (or `minor`).
 Only after explicit user approval may `major` and `--approve-major` be used.
 The helper synchronizes version.json, package.json, applicable npm root lockfile
-metadata and the build identifier, and prepends the changelog entry. The current
+metadata and the build identifier, and prepends the changelog entry. It also
+updates the current version, build and channel inside README.md’s
+`glint-release` markers; retain these markers so the README stays synchronized. The current
 pnpm and Bun lock formats contain no root application version. Never change
 DEPENDENCY versions to match Glint's version. Do not run the helper again for the
 same completed update.

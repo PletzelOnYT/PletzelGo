@@ -67,6 +67,7 @@ export function validateVersion(projectRoot = root) {
 
 export function bumpVersion(projectRoot, type, notes, approved = false) {
   const { version, pkg, changelog } = validateVersion(projectRoot);
+  const previousVersion = { ...version };
   version.version = nextVersion(version.version, type, approved);
   const suffix = { Development: 'dev', Beta: 'beta', Stable: null }[version.releaseChannel];
   version.build = suffix ? `${version.version}-${suffix}.1` : version.version;
@@ -90,7 +91,18 @@ export function bumpVersion(projectRoot, type, notes, approved = false) {
     if (lock.packages?.['']) lock.packages[''].version = version.version;
     writes.push([name, lock]);
   }
+  const readmePath = path.join(projectRoot, 'README.md');
+  const readme = existsSync(readmePath) ? readFileSync(readmePath, 'utf8') : null;
+  const updatedReadme = readme?.replace(
+    /(<!-- glint-release:start -->)[\s\S]*?(<!-- glint-release:end -->)/,
+    block => block.replaceAll(previousVersion.build, version.build)
+      .replaceAll(previousVersion.version, version.version)
+      .replaceAll(previousVersion.releaseChannel, version.releaseChannel)
+  );
   for (const [name, data] of writes) write(path.join(projectRoot, name), data);
+  if (updatedReadme !== null && updatedReadme !== undefined && updatedReadme !== readme) {
+    writeFileSync(readmePath, updatedReadme);
+  }
   return version;
 }
 

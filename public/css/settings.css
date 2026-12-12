@@ -5,7 +5,28 @@
  * Copyright 2026 The Chromium Authors; Chromium's BSD-style license:
  * https://chromium.googlesource.com/chromium/src/+/main/LICENSE
  */
+/* Internal pages fill the viewport; their content owns scrolling. */
+html:has(.internal-page-active),
+body:has(.internal-page-active) {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.browser:has(.internal-page-active) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.browser:has(.internal-page-active) > .browser-header,
+.browser:has(.internal-page-active) > .toolbar {
+  flex-shrink: 0;
+}
+
 .browser-content.internal-page-active {
+  min-height: 0;
   align-items: stretch;
   overflow: hidden;
   padding-top: 0;
@@ -19,13 +40,15 @@
 }
 
 .internal-page {
+  display: flex;
+  flex-direction: column;
   position: relative;
   z-index: 5;
   flex: 1;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   background: var(--bg-content);
   color: var(--text-primary);
 }
@@ -61,7 +84,10 @@
     var(--settings-sidebar-width)
     minmax(0, calc(100% - var(--settings-sidebar-width) - var(--settings-right-space) - 15px))
     var(--settings-right-space);
-  min-height: calc(100vh - 92px);
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   font-family: Roboto, Arial, "Segoe UI", sans-serif;
   font-size: 13px;
   line-height: 20px;
@@ -96,18 +122,16 @@
 }
 
 .settings-sidebar {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: calc(100vh - 92px);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: 0 0 24px;
   background: var(--settings-sidebar-background);
 }
 
 .settings-sidebar-heading {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -128,6 +152,12 @@
 }
 
 .settings-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  align-content: start;
   display: grid;
   gap: 0;
   padding-top: 8px;
@@ -189,14 +219,16 @@
 }
 
 .settings-main-area {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   min-width: 0;
   background: var(--settings-page-background);
 }
 
 .settings-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -253,7 +285,20 @@
   outline-color: var(--settings-accent-color);
 }
 
+.settings-content-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 .settings-content {
+  flex: 0 0 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   width: min(100%, 708px);
@@ -283,7 +328,8 @@
 
 .settings-content-about {
   display: flex;
-  min-height: calc(100vh - 176px);
+  flex: 1 0 auto;
+  min-height: auto;
   flex-direction: column;
 }
 
@@ -1304,18 +1350,18 @@
   background: var(--settings-selected-background);
 }
 
-.settings-sidebar,
+.settings-nav,
 .settings-selection-modal {
   scrollbar-color: var(--settings-copy-color) transparent;
   scrollbar-width: thin;
 }
 
-.settings-sidebar::-webkit-scrollbar,
+.settings-nav::-webkit-scrollbar,
 .settings-selection-modal::-webkit-scrollbar {
   width: 8px;
 }
 
-.settings-sidebar::-webkit-scrollbar-thumb,
+.settings-nav::-webkit-scrollbar-thumb,
 .settings-selection-modal::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 8px;
@@ -1323,7 +1369,7 @@
   background-clip: padding-box;
 }
 
-.settings-sidebar::-webkit-scrollbar-track,
+.settings-nav::-webkit-scrollbar-track,
 .settings-selection-modal::-webkit-scrollbar-track {
   background: transparent;
 }

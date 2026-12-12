@@ -1192,7 +1192,9 @@ function renderSettingsPage(url) {
               title="Settings search is not available yet" disabled>
           </label>
         </header>
-        <main class="settings-content${isAbout ? ' settings-content-about' : ''}">${content}</main>
+        <div class="settings-content-scroll" tabindex="0" role="region" aria-label="Settings content">
+          <main class="settings-content${isAbout ? ' settings-content-about' : ''}">${content}</main>
+        </div>
       </div>
       <div class="settings-right-spacer" aria-hidden="true"></div>
     </div>
